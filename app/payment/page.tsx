@@ -248,8 +248,8 @@ export default async function PaymentPage({
         : "Your 50% advance payment is required to continue the order."
       : paymentStatus === "submitted"
         ? isInstantBuy
-          ? "Your full payment has been submitted and is waiting for verification."
-          : "Your advance payment has been submitted and is waiting for verification."
+          ? "Your full payment reference has been submitted and is waiting for manual shopkeeper verification (not gateway-verified)."
+          : "Your advance payment reference has been submitted and is waiting for manual shopkeeper verification (not gateway-verified)."
         : paymentStatus === "paid"
           ? isInstantBuy
             ? "Your full payment has been received and your Instant Buy order is confirmed."
@@ -411,8 +411,8 @@ export default async function PaymentPage({
 
               <p className="mt-2 text-sm leading-6 text-blue-700">
                 This order does not use the 5-minute cancellation window.
-                After successful payment submission, the order is
-                confirmed immediately.
+                After payment submission, the order stays pending until verified
+                by the shopkeeper.
               </p>
             </div>
           )}

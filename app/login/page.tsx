@@ -5,6 +5,7 @@ import {
   FormEvent,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -54,31 +55,27 @@ export default function LoginPage() {
     const error =
       params.get("error");
 
-    if (
-      error ===
-      "missing_auth_code"
-    ) {
-      setErrorMessage(
-        "The email confirmation link is missing or invalid."
-      );
+    let message = "";
+    if (error === "missing_auth_code") {
+      message = "The email confirmation link is missing or invalid.";
+    } else if (error === "confirmation_failed") {
+      message =
+        "Email confirmation failed. Please try again or request a new confirmation email.";
     }
 
-    if (
-      error ===
-      "confirmation_failed"
-    ) {
-      setErrorMessage(
-        "Email confirmation failed. Please try again or request a new confirmation email."
-      );
+    if (!error) {
+      return;
     }
 
-    if (error) {
-      window.history.replaceState(
-        {},
-        "",
-        "/login"
-      );
-    }
+    window.history.replaceState({}, "", "/login");
+
+    const timer = window.setTimeout(() => {
+      setErrorMessage(message);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, []);
 
   async function handleLogin(
@@ -247,6 +244,16 @@ export default function LoginPage() {
     setLoading(false);
   }
 
+  const search = useSyncExternalStore(
+    () => () => {},
+    () => window.location.search,
+    () => ""
+  );
+  const redirectTarget = getSafeRedirectPath(
+    new URLSearchParams(search).get("redirect")
+  );
+  const signupHref = `/signup?redirect=${encodeURIComponent(redirectTarget)}`;
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
       <div className="w-full max-w-md">
@@ -321,12 +328,20 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="mb-2 block text-sm font-bold text-slate-700"
-              >
-                Password
-              </label>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="password"
+                  className="block text-sm font-bold text-slate-700"
+                >
+                  Password
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-bold text-emerald-600 transition hover:text-emerald-700"
+                >
+                  Forgot password?
+                </Link>
+              </div>
 
               <input
                 id="password"
@@ -376,7 +391,7 @@ export default function LoginPage() {
             Don&apos;t have a
             student account?{" "}
             <Link
-              href="/signup?redirect=/cart"
+              href={signupHref}
               className="font-bold text-emerald-600 transition hover:text-emerald-700"
             >
               Create one

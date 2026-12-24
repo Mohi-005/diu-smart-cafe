@@ -1,21 +1,21 @@
 const steps = [
   {
     number: "01",
-    title: "Choose a cafe",
+    title: "Browse cafes & food",
     description:
-      "Select the cafeteria or food court you want to order from.",
+      "Explore DIU cafes, global categories and live menus anytime — no login needed to browse or fill your cart.",
   },
   {
     number: "02",
-    title: "Pick your food",
+    title: "Pre-order at checkout",
     description:
-      "Check the live menu, price and availability before ordering.",
+      "Sign in or register only when you are ready to checkout. Your cart stays saved and brings you right back.",
   },
   {
     number: "03",
-    title: "Pre-order & collect",
+    title: "Pick up hot & skip the line",
     description:
-      "Place your order, get a token and collect your food at break time.",
+      "Get your order token, arrive when your break starts, and collect your meal with zero counter wait.",
   },
 ];
 
@@ -23,60 +23,53 @@ export default function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="border-t border-slate-200 bg-white"
+      className="scroll-mt-20 border-t border-brand-cream-deep bg-white"
     >
       <div className="mx-auto max-w-7xl px-5 py-16 sm:py-20 lg:px-8">
-        {/* Section Heading */}
         <div className="mx-auto max-w-2xl text-center">
-          <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-700">
-            Simple process
+          <span className="inline-flex rounded-full bg-brand-yellow/25 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-brand-chocolate">
+            How it works
           </span>
 
-          <h2 className="mt-3 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
-            How DIU Smart Cafe works
+          <h2 className="mt-3 text-3xl font-black tracking-tight text-brand-chocolate sm:text-4xl">
+            Three quick steps to a hot meal
           </h2>
 
-          <p className="mt-4 text-sm leading-6 text-slate-600 sm:text-base">
-            Order your food in a few simple steps and collect it when
-            you are ready.
+          <p className="mt-3 text-sm leading-6 text-brand-chocolate-soft sm:text-base">
+            Order ahead between classes and pick up when your food is ready.
           </p>
         </div>
 
-        {/* Steps */}
         <div className="relative mt-12 grid gap-6 md:grid-cols-3 md:gap-8">
-          {/* Desktop Connecting Line */}
           <div
             aria-hidden="true"
-            className="absolute left-[16.67%] right-[16.67%] top-6 hidden h-px bg-slate-200 md:block"
+            className="absolute left-[16.67%] right-[16.67%] top-7 hidden h-0.5 bg-brand-cream-deep md:block"
           />
 
           {steps.map((step) => (
             <div
               key={step.number}
-              className="group relative rounded-2xl border border-slate-200 bg-slate-50 p-6 transition duration-300 hover:-translate-y-1 hover:border-emerald-200 hover:bg-white hover:shadow-lg sm:p-7"
+              className="group relative rounded-3xl border border-brand-chocolate/10 bg-brand-cream p-6 transition duration-200 hover:-translate-y-1 hover:border-brand-yellow hover:bg-white hover:shadow-lg sm:p-7"
             >
-              {/* Step Number */}
-              <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-sm font-black text-white shadow-sm shadow-emerald-600/20 transition duration-300 group-hover:scale-105 group-hover:bg-emerald-700">
+              <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-red text-base font-black text-brand-yellow shadow-sm transition group-hover:bg-brand-chocolate">
                 {step.number}
               </div>
 
-              {/* Step Content */}
-              <h3 className="mt-6 text-lg font-extrabold tracking-tight text-slate-950">
+              <h3 className="mt-6 text-lg font-black tracking-tight text-brand-chocolate">
                 {step.title}
               </h3>
 
-              <p className="mt-2 text-sm leading-6 text-slate-600">
+              <p className="mt-2 text-sm leading-6 text-brand-chocolate-soft">
                 {step.description}
               </p>
             </div>
           ))}
         </div>
 
-        {/* Bottom Note */}
-        <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-emerald-100 bg-emerald-50 px-5 py-4 text-center">
-          <p className="text-sm font-medium leading-6 text-emerald-800">
-            Order ahead, get your digital token, and spend less time waiting
-            in line.
+        <div className="mx-auto mt-10 max-w-3xl rounded-2xl border border-brand-yellow/50 bg-brand-cream-deep/70 px-5 py-4 text-center">
+          <p className="text-sm font-bold leading-6 text-brand-chocolate">
+            Guests can freely browse cafes, categories and add items to cart —
+            login is only required when you check out.
           </p>
         </div>
       </div>

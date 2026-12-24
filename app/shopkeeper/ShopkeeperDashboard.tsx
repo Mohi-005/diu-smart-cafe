@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import ShopkeeperCategoryControls from "@/components/shopkeeper/ShopkeeperCategoryControls";
 
 type MenuItem = {
   id: string;
@@ -55,6 +56,7 @@ export default function ShopkeeperDashboard({
   const [successMessage, setSuccessMessage] = useState("");
 
   const [activeOrderCount, setActiveOrderCount] = useState(0);
+  const [pendingVerificationCount, setPendingVerificationCount] = useState(0);
   const [refundPendingCount, setRefundPendingCount] = useState(0);
 
   const availableCount = foods.filter((food) => food.is_available).length;
@@ -143,6 +145,9 @@ export default function ShopkeeperDashboard({
     }
 
     setActiveOrderCount(orderResult?.orders?.length ?? 0);
+    setPendingVerificationCount(
+      orderResult?.pendingVerifications?.length ?? 0
+    );
 
     const { data: paymentData, error: paymentError } =
       await supabase.rpc("get_pending_refund_payments_v2");
@@ -159,7 +164,12 @@ export default function ShopkeeperDashboard({
   }, [cafeId, supabase]);
 
   useEffect(() => {
-    loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [loadData]);
 
   function clearForm() {
@@ -422,7 +432,15 @@ export default function ShopkeeperDashboard({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/shopkeeper/counter")}
+              className="rounded-xl bg-purple-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-purple-800"
+            >
+              + Take New Order
+            </button>
+
             <button
               onClick={loadData}
               className="rounded-xl border border-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
@@ -539,27 +557,50 @@ export default function ShopkeeperDashboard({
         </section>
 
         {/* Shopkeeper Management Shortcuts */}
-        <section className="mt-8 grid gap-5 md:grid-cols-2">
+        <section className="mt-8 grid gap-5 md:grid-cols-3">
 
-          {/* Refund Management */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
-              Payments
+          {/* Counter Orders */}
+          <div className="rounded-2xl border border-purple-200 bg-white p-6 shadow-sm">
+            <p className="text-sm font-bold uppercase tracking-wider text-purple-700">
+              Counter POS
             </p>
 
             <h2 className="mt-2 text-2xl font-black text-slate-950">
-              Refund Management
+              Take New Order
             </h2>
 
             <p className="mt-2 text-sm text-slate-500">
-              Cancelled order-এর advance payment refund manage করুন।
+              Create walk-in counter orders with shared daily cafe tokens and
+              one-click printing.
+            </p>
+
+            <button
+              onClick={() => router.push("/shopkeeper/counter")}
+              className="mt-5 rounded-xl bg-purple-700 px-5 py-3 text-sm font-bold text-white hover:bg-purple-800"
+            >
+              + Take New Order
+            </button>
+          </div>
+
+          {/* Payment Verification & Refunds */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
+              Payments ({pendingVerificationCount} pending)
+            </p>
+
+            <h2 className="mt-2 text-2xl font-black text-slate-950">
+              Verify Payments & Refunds
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Approve/reject submitted TrxIDs and process verified refunds.
             </p>
 
             <button
               onClick={() => router.push("/shopkeeper/payments")}
               className="mt-5 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700"
             >
-              Open Refund Management
+              Open Verification & Refunds
             </button>
           </div>
 
@@ -570,18 +611,19 @@ export default function ShopkeeperDashboard({
             </p>
 
             <h2 className="mt-2 text-2xl font-black text-slate-950">
-              Order Management
+              Order Queue & Scheduling
             </h2>
 
             <p className="mt-2 text-sm text-slate-500">
-              Confirmed, preparing এবং ready orders manage করুন।
+              Manage Instant, Pre-order and Counter orders with token printing
+              and voice announcements.
             </p>
 
             <button
               onClick={() => router.push("/shopkeeper/orders")}
               className="mt-5 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700"
             >
-              Open Order Management
+              Open Order Queue
             </button>
           </div>
 
@@ -787,6 +829,18 @@ export default function ShopkeeperDashboard({
             </button>
           </div>
         </section>
+
+        {/* Shop Categories, Global Category Links & Prep Capacity */}
+        <ShopkeeperCategoryControls
+          cafeId={cafeId}
+          categories={categories}
+          foods={foods.map((food) => ({
+            id: food.id,
+            name: food.name,
+            category_name: food.category_name,
+          }))}
+          onChanged={loadData}
+        />
 
         {/* Current Menu */}
         <section className="mt-8">

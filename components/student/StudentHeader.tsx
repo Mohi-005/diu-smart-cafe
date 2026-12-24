@@ -40,32 +40,47 @@ export default function StudentHeader({
   const isStudent = role === "student";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 lg:px-8">
-        <Link href="/" className="shrink-0">
-          <p className="text-xl font-black tracking-tight text-slate-950">
-            DIU{" "}
-            <span className="text-emerald-600">
-              Smart Cafe
+    <header className="sticky top-0 z-50 border-b border-brand-cream-deep bg-brand-cream/95 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3.5 py-3 sm:gap-4 sm:px-5 sm:py-3.5 lg:px-8">
+        <Link href="/" className="group min-w-0 shrink-0">
+          <p className="flex items-center gap-1.5 text-lg font-black tracking-tight text-brand-chocolate sm:gap-2 sm:text-xl">
+            <span
+              aria-hidden="true"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-red text-xs font-black text-brand-yellow shadow-sm sm:h-8 sm:w-8 sm:rounded-xl sm:text-sm"
+            >
+              D
+            </span>
+            <span className="whitespace-nowrap">
+              DIU{" "}
+              <span className="text-brand-red transition group-hover:text-brand-red-dark">
+                Smart Cafe
+              </span>
             </span>
           </p>
 
-          <p className="hidden text-xs text-slate-500 sm:block">
-            Smart food ordering for DIU students
+          <p className="hidden text-[11px] font-medium text-brand-chocolate-soft sm:block">
+            Hot food ordering for DIU students
           </p>
         </Link>
 
         <nav className="hidden items-center gap-6 md:flex">
           <Link
+            href="/"
+            className="text-sm font-bold text-brand-chocolate-soft transition hover:text-brand-red"
+          >
+            Home
+          </Link>
+
+          <Link
             href="/cafes"
-            className="text-sm font-semibold text-slate-600 transition hover:text-emerald-600"
+            className="text-sm font-bold text-brand-chocolate-soft transition hover:text-brand-red"
           >
             Cafes
           </Link>
 
           <Link
             href="/menu"
-            className="text-sm font-semibold text-slate-600 transition hover:text-emerald-600"
+            className="text-sm font-bold text-brand-chocolate-soft transition hover:text-brand-red"
           >
             Menu
           </Link>
@@ -73,24 +88,24 @@ export default function StudentHeader({
           {email && isStudent && (
             <Link
               href="/student"
-              className="text-sm font-semibold text-slate-600 transition hover:text-emerald-600"
+              className="text-sm font-bold text-brand-chocolate-soft transition hover:text-brand-red"
             >
               My Account
             </Link>
           )}
         </nav>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <CartButton />
 
           {email ? (
             <>
               <div className="hidden text-right lg:block">
-                <p className="text-xs font-semibold text-slate-950">
+                <p className="text-xs font-bold text-brand-chocolate">
                   @{displayName}
                 </p>
 
-                <p className="max-w-52 truncate text-[11px] text-slate-400">
+                <p className="max-w-52 truncate text-[11px] text-brand-chocolate-soft">
                   {email}
                 </p>
               </div>
@@ -98,7 +113,7 @@ export default function StudentHeader({
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                className="rounded-xl border border-brand-chocolate/20 bg-white px-3 py-2 text-xs font-bold text-brand-chocolate transition hover:border-brand-chocolate hover:bg-brand-cream-deep"
               >
                 Logout
               </button>
@@ -107,16 +122,16 @@ export default function StudentHeader({
             <>
               <Link
                 href="/login"
-                className="hidden rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 sm:block"
+                className="hidden rounded-xl border border-brand-chocolate/20 bg-white px-4 py-2 text-sm font-bold text-brand-chocolate transition hover:border-brand-chocolate hover:bg-brand-cream-deep sm:block"
               >
                 Login
               </Link>
 
               <Link
                 href="/signup"
-                className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700"
+                className="rounded-xl bg-brand-red px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-brand-red-dark sm:px-4 sm:text-sm"
               >
-                Sign Up
+                Register
               </Link>
             </>
           )}

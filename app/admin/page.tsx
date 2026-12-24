@@ -23,6 +23,7 @@ type CafeStatus =
 type Cafe = {
   id: string;
   name: string;
+  token_prefix?: string | null;
   logo_url: string | null;
   phone_number: string | null;
   bkash_number: string | null;
@@ -104,6 +105,9 @@ export default function AdminPage() {
     useState("");
 
   const [editBkashNumber, setEditBkashNumber] =
+    useState("");
+
+  const [editTokenPrefix, setEditTokenPrefix] =
     useState("");
 
   /* -------------------------------------------------------
@@ -365,7 +369,12 @@ export default function AdminPage() {
     );
 
   useEffect(() => {
-    loadDashboard();
+    const timer = window.setTimeout(() => {
+      void loadDashboard();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [loadDashboard]);
 
   /* =======================================================
@@ -431,6 +440,10 @@ export default function AdminPage() {
       cafe.bkash_number ?? ""
     );
 
+    setEditTokenPrefix(
+      cafe.token_prefix ?? ""
+    );
+
     setCafeError("");
     setCafeMessage("");
   }
@@ -447,6 +460,7 @@ export default function AdminPage() {
     setEditLogoPreview(null);
     setEditPhoneNumber("");
     setEditBkashNumber("");
+    setEditTokenPrefix("");
   }
 
   function handleEditLogoChange(file: File | null) {
@@ -500,6 +514,16 @@ export default function AdminPage() {
       formData.append("name", editCafeName.trim());
       formData.append("phoneNumber", editPhoneNumber.trim());
       formData.append("bkashNumber", editBkashNumber.trim());
+
+      const normalizedPrefix = editTokenPrefix.trim().toUpperCase();
+      if (normalizedPrefix) {
+        if (!/^[A-Z]{3}$/.test(normalizedPrefix)) {
+          setCafeError("Token prefix must be exactly 3 uppercase English letters (A-Z).");
+          setCafeWorkingId(null);
+          return;
+        }
+        formData.append("tokenPrefix", normalizedPrefix);
+      }
 
       if (editLogoFile) {
         formData.append("logo", editLogoFile);
@@ -1199,6 +1223,12 @@ export default function AdminPage() {
                                     cafe.status
                                   }
                                 </span>
+
+                                {cafe.token_prefix && (
+                                  <span className="rounded-full bg-slate-900 px-3 py-1 font-mono text-xs font-bold tracking-wider text-white">
+                                    Prefix: {cafe.token_prefix}
+                                  </span>
+                                )}
                               </div>
 
                               <div className="mt-3 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
@@ -1377,6 +1407,25 @@ export default function AdminPage() {
                                   placeholder="bKash number"
                                   className="rounded-xl border border-slate-300 px-4 py-3 text-sm"
                                 />
+
+                                <div>
+                                  <input
+                                    maxLength={3}
+                                    value={editTokenPrefix}
+                                    onChange={(event) =>
+                                      setEditTokenPrefix(
+                                        event.target.value
+                                          .replace(/[^a-zA-Z]/g, "")
+                                          .toUpperCase()
+                                      )
+                                    }
+                                    placeholder="Token prefix (e.g. ABC)"
+                                    className="w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm uppercase tracking-widest"
+                                  />
+                                  <p className="mt-1 text-[11px] text-slate-400">
+                                    3 uppercase letters. Locked once orders exist.
+                                  </p>
+                                </div>
 
                                 <div className="md:col-span-2">
                                   <label

@@ -3,11 +3,25 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --brand-red: #c8282b;
+  --brand-red-dark: #9f1d20;
+  --brand-yellow: #f4b41a;
+  --brand-cream: #fff8ed;
+  --brand-cream-deep: #fdedd3;
+  --brand-chocolate: #3a1f16;
+  --brand-chocolate-soft: #6b4232;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand-red: var(--brand-red);
+  --color-brand-red-dark: var(--brand-red-dark);
+  --color-brand-yellow: var(--brand-yellow);
+  --color-brand-cream: var(--brand-cream);
+  --color-brand-cream-deep: var(--brand-cream-deep);
+  --color-brand-chocolate: var(--brand-chocolate);
+  --color-brand-chocolate-soft: var(--brand-chocolate-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -20,4 +34,67 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+@keyframes food-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.food-marquee-track {
+  display: flex;
+  width: max-content;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: food-marquee-scroll 30s linear infinite;
+  }
+}
+
+.food-marquee-track[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+/* Native modal scroll containment (keeps root scrollbar stable) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(58, 31, 22, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+/* Thermal-receipt-friendly browser print styles (Shopkeeper only) */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  #thermal-print-area,
+  #thermal-print-area * {
+    visibility: visible;
+  }
+
+  #thermal-print-area {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    max-width: 100%;
+    margin: 0;
+    padding: 4mm;
+    background: #ffffff;
+    color: #000000;
+    box-shadow: none;
+    border: none;
+  }
+
+  .no-print {
+    display: none !important;
+  }
 }

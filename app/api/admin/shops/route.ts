@@ -4,6 +4,7 @@ import {
   createClient as createServiceClient,
   type SupabaseClient,
 } from "@supabase/supabase-js";
+import { isMissingSchemaError } from "@/lib/categories";
 
 type ShopStatus =
   | "active"
@@ -198,11 +199,29 @@ export async function GET() {
     const serviceSupabase =
       getServiceClient();
 
-    const {
-      data: cafes,
-      error,
-    } =
-      await serviceSupabase
+    let cafes: Array<Record<string, unknown>> = [];
+    const extRes = await serviceSupabase
+      .from("cafes")
+      .select(
+        `
+        id,
+        name,
+        token_prefix,
+        logo_url,
+        phone_number,
+        bkash_number,
+        owner_id,
+        shopkeeper_id,
+        status,
+        is_active,
+        created_at
+        `
+      )
+      .order("created_at", { ascending: true });
+
+    let error = extRes.error;
+    if (error && isMissingSchemaError(error)) {
+      const fbRes = await serviceSupabase
         .from("cafes")
         .select(
           `
@@ -218,12 +237,12 @@ export async function GET() {
           created_at
           `
         )
-        .order(
-          "created_at",
-          {
-            ascending: true,
-          }
-        );
+        .order("created_at", { ascending: true });
+      error = fbRes.error;
+      cafes = (fbRes.data ?? []) as Array<Record<string, unknown>>;
+    } else {
+      cafes = (extRes.data ?? []) as Array<Record<string, unknown>>;
+    }
 
     if (error) {
       return NextResponse.json(
@@ -286,11 +305,21 @@ export async function POST(
     const formData = await request.formData();
 
     const shopName = String(formData.get("shopName") ?? "").trim();
+    const rawTokenPrefix = String(formData.get("tokenPrefix") ?? "").trim().toUpperCase();
     const phoneNumber = String(formData.get("phoneNumber") ?? "").trim() || null;
     const bkashNumber = String(formData.get("bkashNumber") ?? "").trim() || null;
     const email = String(formData.get("email") ?? "").trim().toLowerCase();
+    const rawShopkeeperPhone = String(formData.get("shopkeeperPhone") ?? "");
+    const shopkeeperPhone = rawShopkeeperPhone.replace(/[^0-9]/g, "");
     const password = String(formData.get("password") ?? "");
     const logoFile = validateLogoFile(formData.get("logo"));
+
+    if (rawTokenPrefix && !/^[A-Z]{3}$/.test(rawTokenPrefix)) {
+      return NextResponse.json(
+        { error: "Token prefix must be exactly 3 uppercase English letters (A-Z)." },
+        { status: 400 }
+      );
+    }
 
     if (!shopName) {
       return NextResponse.json(
@@ -306,6 +335,16 @@ export async function POST(
       );
     }
 
+    if (!/^01[3-9][0-9]{8}$/.test(shopkeeperPhone)) {
+      return NextResponse.json(
+        {
+          error:
+            "A valid Bangladesh shopkeeper account phone number (01XXXXXXXXX) is required.",
+        },
+        { status: 400 }
+      );
+    }
+
     if (password.length < 8) {
       return NextResponse.json(
         { error: "Password must contain at least 8 characters." },
@@ -315,6 +354,32 @@ export async function POST(
 
     const serviceSupabase = getServiceClient();
 
+    // Check custom prefix uniqueness before creating auth account (when Phase 34 exists)
+    if (rawTokenPrefix) {
+      const { data: existingPrefix, error: prefixCheckError } = await serviceSupabase
+        .from("cafes")
+        .select("id")
+        .eq("token_prefix", rawTokenPrefix)
+        .maybeSingle();
+
+      if (prefixCheckError && isMissingSchemaError(prefixCheckError)) {
+        return NextResponse.json(
+          {
+            error:
+              "Custom token_prefix requires applying Phase 34 migration first. Leave Token Prefix blank to create a shop before Phase 34.",
+          },
+          { status: 409 }
+        );
+      }
+
+      if (existingPrefix) {
+        return NextResponse.json(
+          { error: `Token prefix "${rawTokenPrefix}" is already used by another cafe.` },
+          { status: 409 }
+        );
+      }
+    }
+
     /* ---------------------------------------------------
        Create Auth account
     --------------------------------------------------- */
@@ -323,9 +388,13 @@ export async function POST(
         email,
         password,
         email_confirm: true,
+        app_metadata: {
+          role: "shopkeeper",
+        },
         user_metadata: {
           role: "shopkeeper",
           full_name: shopName,
+          phone_number: shopkeeperPhone,
         },
       });
 
@@ -352,6 +421,7 @@ export async function POST(
           id: createdUserId,
           role: "shopkeeper",
           full_name: shopName,
+          phone_number: shopkeeperPhone,
         },
         { onConflict: "id" }
       );
@@ -366,18 +436,24 @@ export async function POST(
     /* ---------------------------------------------------
        Cafe row first so the storage path can use the real cafe ID.
     --------------------------------------------------- */
+    const insertCafePayload: Record<string, unknown> = {
+      name: shopName,
+      logo_url: null,
+      phone_number: phoneNumber,
+      bkash_number: bkashNumber,
+      owner_id: createdUserId,
+      shopkeeper_id: createdUserId,
+      status: "active",
+      is_active: true,
+    };
+
+    if (rawTokenPrefix) {
+      insertCafePayload.token_prefix = rawTokenPrefix;
+    }
+
     const { data: cafe, error: cafeError } = await serviceSupabase
       .from("cafes")
-      .insert({
-        name: shopName,
-        logo_url: null,
-        phone_number: phoneNumber,
-        bkash_number: bkashNumber,
-        owner_id: createdUserId,
-        shopkeeper_id: createdUserId,
-        status: "active",
-        is_active: true,
-      })
+      .insert(insertCafePayload)
       .select(
         `
           id,
@@ -522,6 +598,7 @@ export async function PATCH(
 
     const shopId = String(formData.get("shopId") ?? "").trim();
     const name = String(formData.get("name") ?? "").trim();
+    const tokenPrefix = String(formData.get("tokenPrefix") ?? "").trim().toUpperCase();
     const phoneNumber = String(formData.get("phoneNumber") ?? "").trim();
     const bkashNumber = String(formData.get("bkashNumber") ?? "").trim();
     const statusValue = String(formData.get("status") ?? "").trim();
@@ -554,6 +631,41 @@ export async function PATCH(
 
     if (formData.has("bkashNumber")) {
       updateData.bkash_number = bkashNumber || null;
+    }
+
+    if (formData.has("tokenPrefix") && tokenPrefix) {
+      if (!/^[A-Z]{3}$/.test(tokenPrefix)) {
+        return NextResponse.json(
+          { error: "Token prefix must be exactly 3 uppercase English letters (A-Z)." },
+          { status: 400 }
+        );
+      }
+
+      const { data: existingPrefix, error: prefixErr } = await serviceSupabase
+        .from("cafes")
+        .select("id")
+        .eq("token_prefix", tokenPrefix)
+        .neq("id", shopId)
+        .maybeSingle();
+
+      if (prefixErr && isMissingSchemaError(prefixErr)) {
+        return NextResponse.json(
+          {
+            error:
+              "Editing token_prefix requires applying Phase 34 migration first.",
+          },
+          { status: 409 }
+        );
+      }
+
+      if (existingPrefix) {
+        return NextResponse.json(
+          { error: `Token prefix "${tokenPrefix}" is already used by another cafe.` },
+          { status: 409 }
+        );
+      }
+
+      updateData.token_prefix = tokenPrefix;
     }
 
     if (formData.has("status")) {

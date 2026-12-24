@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import StudentRatingForm from "@/components/student/StudentRatingForm";
+import ReadyOrderToast from "@/components/student/ReadyOrderToast";
 
 type Order = {
   id: string;
@@ -188,7 +189,13 @@ export default function OrderDetailsPage() {
   }
 
   useEffect(() => {
-    loadOrder();
+    const timer = window.setTimeout(() => {
+      void loadOrder();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
   function calculateBkashFee(amount: number) {
@@ -422,16 +429,28 @@ export default function OrderDetailsPage() {
 
   const orderStatus = String(order.status);
 
+  const advanceStatus =
+    advancePayment?.status ?? "unpaid";
+
   const orderStatusInfo =
     orderStatus === "payment_pending"
-      ? {
-          label: "Advance Payment Pending",
-          description:
-            "Your advance payment is still pending.",
-          badgeClass:
-            "border-amber-200 bg-amber-50 text-amber-700",
-          statusClass: "text-amber-700",
-        }
+      ? advanceStatus === "submitted"
+        ? {
+            label: "Waiting for Payment Verification",
+            description:
+              "Your payment reference has been submitted and is waiting for manual shopkeeper verification. Your order is not confirmed yet.",
+            badgeClass:
+              "border-amber-200 bg-amber-50 text-amber-800",
+            statusClass: "text-amber-700",
+          }
+        : {
+            label: "Advance Payment Pending",
+            description:
+              "Your advance payment is still pending.",
+            badgeClass:
+              "border-amber-200 bg-amber-50 text-amber-700",
+            statusClass: "text-amber-700",
+          }
       : orderStatus === "confirmed"
         ? {
             label: "Order Confirmed",
@@ -486,9 +505,6 @@ export default function OrderDetailsPage() {
                     statusClass: "text-slate-700",
                   };
 
-  const advanceStatus =
-    advancePayment?.status ?? "unpaid";
-
   const paymentStatusInfo =
     advanceStatus === "paid"
       ? {
@@ -500,9 +516,9 @@ export default function OrderDetailsPage() {
         }
       : advanceStatus === "submitted"
         ? {
-            title: "Advance Payment Submitted",
+            title: "Payment Verification Pending",
             description:
-              "Your payment has been submitted. Your order is now being processed.",
+              "Your payment reference has been submitted for manual shopkeeper verification. Manual TrxIDs are not gateway-verified, and your order is not confirmed yet.",
             className:
               "border-amber-200 bg-amber-50 text-amber-800",
           }
@@ -1177,6 +1193,15 @@ export default function OrderDetailsPage() {
           </div>
         </div>
       </div>
+
+      <ReadyOrderToast
+        orderId={order.id}
+        tokenCode={order.token_code}
+        currentStatus={orderStatus}
+        onRefreshStatus={() => {
+          void loadOrder();
+        }}
+      />
     </main>
   );
 }

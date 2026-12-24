@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -165,6 +165,16 @@ export default function SignupPage() {
 
     setLoading(false);
   }
+
+  const search = useSyncExternalStore(
+    () => () => {},
+    () => window.location.search,
+    () => ""
+  );
+  const redirectTarget = getSafeRedirectPath(
+    new URLSearchParams(search).get("redirect")
+  );
+  const loginHref = `/login?redirect=${encodeURIComponent(redirectTarget)}`;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
@@ -373,7 +383,7 @@ export default function SignupPage() {
             <p className="text-sm text-slate-500">
               Already have an account?{" "}
               <Link
-                href="/login?redirect=/cart"
+                href={loginHref}
                 className="font-bold text-emerald-600 hover:text-emerald-700"
               >
                 Login

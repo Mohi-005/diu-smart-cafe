@@ -142,7 +142,7 @@ export default function AddToCartButton({
       <button
         type="button"
         onClick={handleAdd}
-        className="h-10 w-full rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition hover:bg-emerald-700"
+        className="h-10 w-full rounded-xl bg-brand-red px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-brand-red-dark"
       >
         Add {quantity} to Cart
       </button>
@@ -150,10 +150,10 @@ export default function AddToCartButton({
       <div className="min-h-5">
         {message && (
           <p
-            className={`text-center text-[11px] leading-4 ${
+            className={`text-center text-[11px] font-semibold leading-4 ${
               message.includes("added to cart")
-                ? "text-emerald-600"
-                : "text-red-600"
+                ? "text-brand-chocolate"
+                : "text-brand-red"
             }`}
           >
             {message}

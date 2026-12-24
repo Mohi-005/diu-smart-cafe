@@ -7,11 +7,13 @@ export default function AdminShopsPage() {
   const router = useRouter();
 
   const [shopName, setShopName] = useState("");
+  const [tokenPrefix, setTokenPrefix] = useState("");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
   const [bkashNumber, setBkashNumber] = useState("");
   const [email, setEmail] = useState("");
+  const [shopkeeperPhone, setShopkeeperPhone] = useState("");
   const [password, setPassword] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -63,12 +65,30 @@ export default function AdminShopsPage() {
       return;
     }
 
+    const normalizedPrefix = tokenPrefix.trim().toUpperCase();
+    if (normalizedPrefix && !/^[A-Z]{3}$/.test(normalizedPrefix)) {
+      setError("Token prefix must be exactly 3 uppercase English letters (A-Z), e.g. ABC.");
+      setLoading(false);
+      return;
+    }
+
+    const normalizedShopkeeperPhone = shopkeeperPhone.replace(/[^0-9]/g, "");
+    if (!/^01[3-9][0-9]{8}$/.test(normalizedShopkeeperPhone)) {
+      setError("Please enter a valid Bangladesh shopkeeper account phone number (e.g. 017XXXXXXXX).");
+      setLoading(false);
+      return;
+    }
+
     try {
       const formData = new FormData();
       formData.append("shopName", shopName.trim());
+      if (normalizedPrefix) {
+        formData.append("tokenPrefix", normalizedPrefix);
+      }
       formData.append("phoneNumber", phoneNumber.trim());
       formData.append("bkashNumber", bkashNumber.trim());
       formData.append("email", email.trim());
+      formData.append("shopkeeperPhone", normalizedShopkeeperPhone);
       formData.append("password", password);
       formData.append("logo", logoFile);
 
@@ -90,9 +110,11 @@ export default function AdminShopsPage() {
       );
 
       setShopName("");
+      setTokenPrefix("");
       setPhoneNumber("");
       setBkashNumber("");
       setEmail("");
+      setShopkeeperPhone("");
       setPassword("");
       handleLogoChange(null);
 
@@ -199,6 +221,36 @@ export default function AdminShopsPage() {
                     required
                     className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
                   />
+                </div>
+
+                {/* Token Prefix */}
+                <div>
+                  <label
+                    htmlFor="tokenPrefix"
+                    className="mb-2 block text-sm font-bold text-slate-700"
+                  >
+                    Token Prefix (3 letters, optional)
+                  </label>
+
+                  <input
+                    id="tokenPrefix"
+                    type="text"
+                    maxLength={3}
+                    value={tokenPrefix}
+                    onChange={(event) =>
+                      setTokenPrefix(
+                        event.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase()
+                      )
+                    }
+                    placeholder="e.g. ABC"
+                    pattern="[A-Z]{3}"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-mono text-sm uppercase tracking-widest outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                  />
+
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    Unique 3-letter uppercase code (e.g. ABC-001). Leave blank to
+                    auto-assign after Phase 34 is applied.
+                  </p>
                 </div>
 
                 {/* Phone */}
@@ -314,6 +366,32 @@ export default function AdminShopsPage() {
                     required
                     className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
                   />
+                </div>
+
+                {/* Shopkeeper Account Phone */}
+                <div>
+                  <label
+                    htmlFor="shopkeeperPhone"
+                    className="mb-2 block text-sm font-bold text-slate-700"
+                  >
+                    Shopkeeper Account Phone Number
+                  </label>
+
+                  <input
+                    id="shopkeeperPhone"
+                    type="tel"
+                    value={shopkeeperPhone}
+                    onChange={(event) =>
+                      setShopkeeperPhone(event.target.value)
+                    }
+                    placeholder="017XXXXXXXX"
+                    required
+                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                  />
+
+                  <p className="mt-2 text-xs text-slate-400">
+                    Required valid Bangladesh mobile number (01XXXXXXXXX) for the shopkeeper account, separate from the cafe contact number.
+                  </p>
                 </div>
 
                 {/* Password */}

@@ -8,10 +8,16 @@ import { useCart } from "@/components/student/CartProvider";
 import { createClient } from "@/lib/supabase/client";
 
 type OrderType = "preorder" | "instant";
+type PickupMode = "flexible" | "fixed";
 
 type OrderResult = {
+  success?: boolean;
+  code?: string;
+  message?: string;
+  next_available_slot_at?: string;
   order_id: string;
   token_code: string;
+  display_token_code?: string;
   total_amount: number;
   advance_amount: number;
   status: string;
@@ -36,6 +42,12 @@ export default function CheckoutPage() {
 
   const [orderType, setOrderType] =
     useState<OrderType>("preorder");
+  const [pickupMode, setPickupMode] =
+    useState<PickupMode>("flexible");
+  const [pickupAtLocal, setPickupAtLocal] = useState("");
+  const [nextAvailableSlot, setNextAvailableSlot] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     async function checkUser() {
@@ -142,6 +154,27 @@ export default function CheckoutPage() {
 
     setSubmitting(true);
     setErrorMessage("");
+    setNextAvailableSlot(null);
+
+    let pickupIso: string | null = null;
+    if (orderType === "preorder" && pickupMode === "fixed") {
+      if (!pickupAtLocal.trim()) {
+        setErrorMessage(
+          "Please select a pickup date and time, or choose Flexible pickup."
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      const parsed = new Date(pickupAtLocal);
+      if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+        setErrorMessage("Requested pickup date and time must be in the future.");
+        setSubmitting(false);
+        return;
+      }
+
+      pickupIso = parsed.toISOString();
+    }
 
     try {
       const supabase = createClient();
@@ -151,40 +184,96 @@ export default function CheckoutPage() {
         quantity: item.quantity,
       }));
 
-      /*
-       * Step 1:
-       * Create the order through the secure student-only wrapper.
-       *
-       * This wrapper verifies:
-       * - authenticated user
-       * - student role
-       * - student is not frozen
-       */
-      const { data, error } = await supabase.rpc(
-        "create_pending_order_secure",
-        {
-          p_cafe_id: cafeId,
-          p_items: cartItems,
+      const idempotencyKey = `online-${cafeId}-${crypto.randomUUID()}`;
+
+      // Prefer Phase 35 unified scheduling + atomic daily token RPC
+      const scheduledRes = await supabase.rpc("create_online_order_scheduled", {
+        p_cafe_id: cafeId,
+        p_items: cartItems,
+        p_order_type: orderType,
+        p_pickup_at: orderType === "preorder" ? pickupIso : null,
+        p_idempotency_key: idempotencyKey,
+      });
+
+      let result: OrderResult | null = null;
+
+      if (scheduledRes.error) {
+        const msg = (scheduledRes.error.message ?? "").toLowerCase();
+        const rpcMissing =
+          msg.includes("could not find the function") ||
+          msg.includes("does not exist");
+
+        if (!rpcMissing) {
+          setErrorMessage(scheduledRes.error.message);
+          setSubmitting(false);
+          return;
         }
-      );
 
-      if (error) {
-        setErrorMessage(error.message);
-        setSubmitting(false);
-        return;
-      }
+        // Fixed pickup requires Phase 35; never silently ignore the user's chosen time.
+        if (orderType === "preorder" && pickupMode === "fixed") {
+          setErrorMessage(
+            "Fixed pickup scheduling requires the Phase 35 database migration to be applied first. Choose Flexible pickup to continue with the current database."
+          );
+          setSubmitting(false);
+          return;
+        }
 
-      if (!data || typeof data !== "object") {
-        setErrorMessage(
-          "The order could not be created. Please try again."
+        // Safe pre-Phase-35 fallback for Flexible Pre-order and Instant Buy
+        const { data, error } = await supabase.rpc(
+          "create_pending_order_secure",
+          {
+            p_cafe_id: cafeId,
+            p_items: cartItems,
+          }
         );
-        setSubmitting(false);
-        return;
+
+        if (error) {
+          setErrorMessage(error.message);
+          setSubmitting(false);
+          return;
+        }
+
+        result = data as OrderResult;
+
+        if (!result?.order_id) {
+          setErrorMessage(
+            "The order could not be created. Please try again."
+          );
+          setSubmitting(false);
+          return;
+        }
+
+        if (orderType === "instant") {
+          const { error: instantError } = await supabase.rpc(
+            "prepare_instant_order",
+            { p_order_id: result.order_id }
+          );
+
+          if (instantError) {
+            setErrorMessage(instantError.message);
+            setSubmitting(false);
+            return;
+          }
+        }
+      } else {
+        const payload = scheduledRes.data as OrderResult | null;
+
+        if (payload?.success === false && payload.code === "SLOT_UNAVAILABLE") {
+          setErrorMessage(
+            payload.message ||
+              "The selected pickup time is full. Please choose another time or Flexible pickup."
+          );
+          if (payload.next_available_slot_at) {
+            setNextAvailableSlot(payload.next_available_slot_at);
+          }
+          setSubmitting(false);
+          return;
+        }
+
+        result = payload;
       }
 
-      const result = data as OrderResult;
-
-      if (!result.order_id) {
+      if (!result || !result.order_id) {
         setErrorMessage(
           "The order was created without a valid order ID. Please try again."
         );
@@ -192,32 +281,6 @@ export default function CheckoutPage() {
         return;
       }
 
-      /*
-       * Step 2:
-       * For Instant Buy, convert the normal 50% payment
-       * record into a full-payment record.
-       *
-       * The database function also removes the 5-minute
-       * cancellation waiting period.
-       */
-      if (orderType === "instant") {
-        const {
-          error: instantError,
-        } = await supabase.rpc("prepare_instant_order", {
-          p_order_id: result.order_id,
-        });
-
-        if (instantError) {
-          setErrorMessage(instantError.message);
-          setSubmitting(false);
-          return;
-        }
-      }
-
-      /*
-       * Only clear the local cart after all server-side
-       * operations succeed.
-       */
       clearCart();
 
       router.push(
@@ -353,7 +416,12 @@ export default function CheckoutPage() {
                 {/* Instant Buy */}
                 <button
                   type="button"
-                  onClick={() => setOrderType("instant")}
+                  onClick={() => {
+                    setOrderType("instant");
+                    setPickupMode("flexible");
+                    setPickupAtLocal("");
+                    setNextAvailableSlot(null);
+                  }}
                   className={`rounded-2xl border-2 p-5 text-left transition ${
                     orderType === "instant"
                       ? "border-blue-500 bg-blue-50"
@@ -385,15 +453,87 @@ export default function CheckoutPage() {
 
                   <div className="mt-4 rounded-xl bg-white/70 p-3">
                     <p className="text-xs font-bold text-blue-700">
-                      100% full payment
+                      100% full payment · Immediate pickup
                     </p>
 
                     <p className="mt-1 text-xs text-slate-500">
-                      Cash or bKash payment is available.
+                      Cash or bKash (verified by shopkeeper). No future pickup
+                      date required.
                     </p>
                   </div>
                 </button>
               </div>
+
+              {/* Pre-order Pickup Scheduling (never shown for Instant Buy) */}
+              {orderType === "preorder" && (
+                <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5">
+                  <p className="text-sm font-black text-slate-950">
+                    Pickup Timing
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Pick up in the earliest available slot, or reserve a
+                    specific future pickup date and time. Your daily token is
+                    always issued using today&apos;s order date (Asia/Dhaka).
+                  </p>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickupMode("flexible");
+                        setPickupAtLocal("");
+                        setNextAvailableSlot(null);
+                      }}
+                      className={`rounded-xl border-2 p-3.5 text-left text-xs transition ${
+                        pickupMode === "flexible"
+                          ? "border-emerald-600 bg-white font-bold text-emerald-900"
+                          : "border-slate-200 bg-white/70 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <p className="font-black">Flexible pickup</p>
+                      <p className="mt-1 font-normal text-slate-500">
+                        Assigned automatically to the earliest feasible slot.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPickupMode("fixed")}
+                      className={`rounded-xl border-2 p-3.5 text-left text-xs transition ${
+                        pickupMode === "fixed"
+                          ? "border-emerald-600 bg-white font-bold text-emerald-900"
+                          : "border-slate-200 bg-white/70 text-slate-700 hover:border-slate-300"
+                      }`}
+                    >
+                      <p className="font-black">Choose pickup date & time</p>
+                      <p className="mt-1 font-normal text-slate-500">
+                        Reserve a specific break or next-day pickup time.
+                      </p>
+                    </button>
+                  </div>
+
+                  {pickupMode === "fixed" && (
+                    <div className="mt-4">
+                      <label
+                        htmlFor="pickupAt"
+                        className="mb-1.5 block text-xs font-bold text-slate-700"
+                      >
+                        Requested Pickup Date & Time
+                      </label>
+                      <input
+                        id="pickupAt"
+                        type="datetime-local"
+                        value={pickupAtLocal}
+                        onChange={(e) => {
+                          setPickupAtLocal(e.target.value);
+                          setNextAvailableSlot(null);
+                        }}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 sm:max-w-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Items */}
@@ -578,6 +718,21 @@ export default function CheckoutPage() {
                   <p className="mt-1">
                     {errorMessage}
                   </p>
+
+                  {nextAvailableSlot && (
+                    <p className="mt-2 font-semibold text-red-900">
+                      Next available feasible slot:{" "}
+                      {new Intl.DateTimeFormat("en-GB", {
+                        timeZone: "Asia/Dhaka",
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: true,
+                      }).format(new Date(nextAvailableSlot))}
+                    </p>
+                  )}
                 </div>
               )}
 

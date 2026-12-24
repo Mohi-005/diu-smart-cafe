@@ -137,7 +137,7 @@ export default function AdvancePaymentForm({
 
     if (paymentMethod === "cash") {
       setMessage(
-        "Cash payment successfully recorded. Your Instant Buy order is now confirmed."
+        "Cash payment request submitted. Waiting for shopkeeper verification before your order is confirmed."
       );
     } else {
       const feeText =
@@ -159,7 +159,7 @@ export default function AdvancePaymentForm({
           orderType === "instant"
             ? "Full bKash payment submitted successfully."
             : "Advance bKash payment submitted successfully."
-        }${feeText}${chargedText} Shopkeeper verification is required.`
+        }${feeText}${chargedText} Manual TrxID submissions are not gateway-verified and remain pending until verified by the shopkeeper.`
       );
     }
 
@@ -419,7 +419,7 @@ export default function AdvancePaymentForm({
         orderType === "instant" && (
           <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
             <p className="text-sm leading-6 text-amber-800">
-              Cash payment select করলে order instantly confirmed হবে।
+              Cash payment select করলে request pending verification হিসেবে জমা হবে। Shopkeeper cash গ্রহণ করে verify করলে order confirmed হবে।
             </p>
 
             <div className="mt-3 border-t border-amber-200 pt-3">
