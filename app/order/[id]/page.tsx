@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import StudentRatingForm from "@/components/student/StudentRatingForm";
-import ReadyOrderToast from "@/components/student/ReadyOrderToast";
+import QuickReorderButton from "@/components/student/QuickReorderButton";
 
 type Order = {
   id: string;
@@ -344,13 +344,30 @@ export default function OrderDetailsPage() {
     setSubmittingRemainingPayment(false);
   }
 
+  useEffect(() => {
+    if (!order?.status || ["collected", "cancelled"].includes(order.status)) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadOrder();
+      }
+    }, 15_000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId, order?.status]);
+
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5">
         <div className="text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-emerald-600" />
 
-          <p className="mt-4 text-sm font-medium text-slate-500">
+          <p className="mt-4 text-sm font-medium text-brand-chocolate-soft">
             Loading order...
           </p>
         </div>
@@ -366,11 +383,11 @@ export default function OrderDetailsPage() {
             !
           </div>
 
-          <h1 className="mt-5 text-2xl font-black text-slate-950">
+          <h1 className="mt-5 text-2xl font-black text-brand-chocolate">
             Unable to load order
           </h1>
 
-          <p className="mt-3 text-sm leading-6 text-slate-500">
+          <p className="mt-3 text-sm leading-6 text-brand-chocolate-soft">
             {error}
           </p>
 
@@ -378,7 +395,7 @@ export default function OrderDetailsPage() {
             <button
               type="button"
               onClick={() => router.refresh()}
-              className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
+              className="rounded-xl bg-brand-chocolate px-5 py-3 text-sm font-bold text-brand-cream transition hover:bg-brand-red"
             >
               Try Again
             </button>
@@ -573,7 +590,7 @@ export default function OrderDetailsPage() {
     !remainingPaymentPaid;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900">
+    <main className="min-h-screen bg-brand-cream px-5 py-10 text-brand-chocolate">
       <div className="mx-auto max-w-2xl">
         {/* Header */}
         <div className="mb-8 text-center">
@@ -583,11 +600,11 @@ export default function OrderDetailsPage() {
             {orderStatusInfo.label}
           </span>
 
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+          <h1 className="mt-4 text-3xl font-black tracking-tight text-brand-chocolate sm:text-4xl">
             {orderStatusInfo.label}
           </h1>
 
-          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-500">
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-brand-chocolate-soft">
             {orderStatusInfo.description}
           </p>
 
@@ -597,9 +614,9 @@ export default function OrderDetailsPage() {
         </div>
 
         {/* Main Card */}
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="rounded-3xl border border-brand-cream-deep bg-white p-6 shadow-sm sm:p-8">
           {/* Digital Token */}
-          <div className="rounded-2xl bg-emerald-50 p-7 text-center sm:p-8">
+          <div className="rounded-2xl bg-brand-cream-deep p-7 text-center sm:p-8">
             <p className="text-sm font-bold uppercase tracking-wider text-emerald-700">
               Digital Order Token
             </p>
@@ -639,7 +656,7 @@ export default function OrderDetailsPage() {
                 Order Total
               </span>
 
-              <span className="font-bold text-slate-950">
+              <span className="font-bold text-brand-chocolate">
                 ৳{Number(order.total_amount).toFixed(2)}
               </span>
             </div>
@@ -712,7 +729,7 @@ export default function OrderDetailsPage() {
                   Remaining Payment
                 </p>
 
-                <h3 className="mt-2 text-2xl font-black text-slate-950">
+                <h3 className="mt-2 text-2xl font-black text-brand-chocolate">
                   ৳{remainingAmount.toFixed(2)}
                 </h3>
 
@@ -877,7 +894,7 @@ export default function OrderDetailsPage() {
                           </div>
                         </div>
 
-                        <p className="mt-3 text-xs leading-5 text-slate-500">
+                        <p className="mt-3 text-xs leading-5 text-brand-chocolate-soft">
                           1.85% cash-out fee is calculated on the
                           remaining discounted food amount. The fee is
                           paid by the student and is not added to the
@@ -929,17 +946,17 @@ export default function OrderDetailsPage() {
                       </div>
 
                       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                        <p className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                        <p className="text-sm font-bold uppercase tracking-wider text-brand-chocolate-soft">
                           Send Money To
                         </p>
 
-                        <p className="mt-2 break-all text-2xl font-black text-slate-950">
+                        <p className="mt-2 break-all text-2xl font-black text-brand-chocolate">
                           {cafe?.bkash_number ||
                             "bKash number unavailable"}
                         </p>
 
                         {cafe?.bkash_number ? (
-                          <p className="mt-2 text-xs leading-5 text-slate-500">
+                          <p className="mt-2 text-xs leading-5 text-brand-chocolate-soft">
                             Send exactly ৳
                             {calculateBkashTotal(
                               remainingAmount
@@ -1074,8 +1091,13 @@ export default function OrderDetailsPage() {
             )}
 
           {order.status === "collected" && (
-        <StudentRatingForm orderId={order.id} />
-      )}
+            <>
+              <div className="mt-6">
+                <QuickReorderButton orderId={order.id} cafeId={order.cafe_id} className="w-full" />
+              </div>
+              <StudentRatingForm orderId={order.id} />
+            </>
+          )}
 
       {/* Refund History */}
           {advanceStatus === "refunded" &&
@@ -1097,7 +1119,7 @@ export default function OrderDetailsPage() {
                     className="mt-4 space-y-3 rounded-xl bg-white p-4"
                   >
                     <div className="flex justify-between gap-4">
-                      <span className="text-sm text-slate-500">
+                      <span className="text-sm text-brand-chocolate-soft">
                         Refund Amount
                       </span>
 
@@ -1107,7 +1129,7 @@ export default function OrderDetailsPage() {
                     </div>
 
                     <div className="flex justify-between gap-4">
-                      <span className="text-sm text-slate-500">
+                      <span className="text-sm text-brand-chocolate-soft">
                         Refund Method
                       </span>
 
@@ -1118,7 +1140,7 @@ export default function OrderDetailsPage() {
                     </div>
 
                     <div className="flex justify-between gap-4">
-                      <span className="text-sm text-slate-500">
+                      <span className="text-sm text-brand-chocolate-soft">
                         bKash cash-out fee
                       </span>
 
@@ -1129,7 +1151,7 @@ export default function OrderDetailsPage() {
 
                     {refund.refund_method === "bkash" && (
                       <div className="flex justify-between gap-4">
-                        <span className="text-sm text-slate-500">
+                        <span className="text-sm text-brand-chocolate-soft">
                           Refund TrxID
                         </span>
 
@@ -1141,7 +1163,7 @@ export default function OrderDetailsPage() {
                     )}
 
                     <div className="flex justify-between gap-4">
-                      <span className="text-sm text-slate-500">
+                      <span className="text-sm text-brand-chocolate-soft">
                         Refunded At
                       </span>
 
@@ -1157,9 +1179,9 @@ export default function OrderDetailsPage() {
             )}
 
           {/* Created Time */}
-          <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="mt-6 rounded-2xl border border-brand-cream-deep bg-white p-5">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-brand-chocolate-soft">
                 Order created
               </span>
 
@@ -1176,7 +1198,7 @@ export default function OrderDetailsPage() {
             <button
               type="button"
               onClick={() => router.push("/student")}
-              className="flex-1 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
+              className="flex-1 rounded-xl bg-brand-chocolate px-5 py-3 text-sm font-bold text-brand-cream transition hover:bg-brand-red"
             >
               Student Dashboard
             </button>
@@ -1194,14 +1216,6 @@ export default function OrderDetailsPage() {
         </div>
       </div>
 
-      <ReadyOrderToast
-        orderId={order.id}
-        tokenCode={order.token_code}
-        currentStatus={orderStatus}
-        onRefreshStatus={() => {
-          void loadOrder();
-        }}
-      />
     </main>
   );
 }

@@ -18,7 +18,7 @@ export default async function PaymentPage({
 
   if (!orderId) {
     return (
-      <main className="min-h-screen bg-slate-50 px-5 py-12 text-slate-900">
+      <main className="min-h-screen bg-brand-cream px-5 py-12 text-brand-chocolate">
         <div className="mx-auto max-w-xl">
           <div className="rounded-3xl border border-red-200 bg-white p-8 text-center shadow-sm sm:p-10">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-2xl">
@@ -29,18 +29,18 @@ export default async function PaymentPage({
               Payment
             </p>
 
-            <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-950">
+            <h1 className="mt-2 text-2xl font-black tracking-tight text-brand-chocolate">
               Payment information is missing
             </h1>
 
-            <p className="mt-3 text-sm leading-6 text-slate-500">
+            <p className="mt-3 text-sm leading-6 text-brand-chocolate-soft">
               No order was provided for this payment page.
             </p>
 
             <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
               <Link
                 href="/menu"
-                className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-700"
+                className="rounded-xl bg-brand-red px-5 py-3 text-sm font-bold text-white transition hover:bg-brand-red-dark"
               >
                 Browse Menu
               </Link>
@@ -119,7 +119,7 @@ export default async function PaymentPage({
     !payment
   ) {
     return (
-      <main className="min-h-screen bg-slate-50 px-5 py-12 text-slate-900">
+      <main className="min-h-screen bg-brand-cream px-5 py-12 text-brand-chocolate">
         <div className="mx-auto max-w-xl">
           <div className="rounded-3xl border border-red-200 bg-white p-8 shadow-sm sm:p-10">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-2xl text-red-600">
@@ -131,11 +131,11 @@ export default async function PaymentPage({
                 Payment
               </p>
 
-              <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-950">
+              <h1 className="mt-2 text-2xl font-black tracking-tight text-brand-chocolate">
                 Unable to load payment details
               </h1>
 
-              <p className="mt-3 text-sm leading-6 text-slate-500">
+              <p className="mt-3 text-sm leading-6 text-brand-chocolate-soft">
                 We could not load the payment information for this
                 order. Please return and try again.
               </p>
@@ -259,18 +259,18 @@ export default async function PaymentPage({
             : "Your payment record has been updated.";
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
+    <main className="min-h-screen bg-brand-cream text-brand-chocolate">
+      <header className="border-b border-brand-cream-deep bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 lg:px-8">
           <Link href="/" className="shrink-0">
-            <p className="text-xl font-black text-slate-950">
+            <p className="text-xl font-black text-brand-chocolate">
               DIU{" "}
-              <span className="text-emerald-600">
+              <span className="text-brand-red">
                 Smart Cafe
               </span>
             </p>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-brand-chocolate-soft">
               Secure Checkout
             </p>
           </Link>
@@ -298,27 +298,27 @@ export default async function PaymentPage({
               : "Pre-order"}
           </span>
 
-          <h1 className="mt-3 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+          <h1 className="mt-3 text-3xl font-black tracking-tight text-brand-chocolate sm:text-4xl">
             {isInstantBuy
               ? "Complete your payment"
               : "Complete your advance payment"}
           </h1>
 
-          <p className="mt-3 text-sm text-slate-500 sm:text-base">
+          <p className="mt-3 text-sm text-brand-chocolate-soft sm:text-base">
             {cafeData?.name ?? "DIU Cafe"}
           </p>
         </div>
 
-        <div className="mt-8 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="mt-8 rounded-3xl border border-brand-cream-deep bg-white p-6 shadow-sm sm:p-8">
           {/* Order Summary */}
           <div>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
+                <p className="text-sm font-bold uppercase tracking-wider text-brand-red">
                   Order summary
                 </p>
 
-                <h2 className="mt-1 text-xl font-black text-slate-950">
+                <h2 className="mt-1 text-xl font-black text-brand-chocolate">
                   Order #{order.token_code}
                 </h2>
               </div>
@@ -330,21 +330,21 @@ export default async function PaymentPage({
 
             <div className="mt-6 space-y-4 rounded-2xl bg-slate-50 p-5">
               <div className="flex items-center justify-between gap-5">
-                <span className="text-sm text-slate-500">
+                <span className="text-sm text-brand-chocolate-soft">
                   Order token
                 </span>
 
-                <span className="font-black text-slate-950">
+                <span className="font-black text-brand-chocolate">
                   {order.token_code}
                 </span>
               </div>
 
               <div className="flex items-center justify-between gap-5">
-                <span className="text-sm text-slate-500">
+                <span className="text-sm text-brand-chocolate-soft">
                   Order total
                 </span>
 
-                <span className="font-black text-slate-950">
+                <span className="font-black text-brand-chocolate">
                   ৳{orderTotal.toFixed(2)}
                 </span>
               </div>
@@ -357,12 +357,12 @@ export default async function PaymentPage({
                       : "Required advance"}
                   </span>
 
-                  <span className="text-2xl font-black text-emerald-600">
+                  <span className="text-2xl font-black text-brand-red">
                     ৳{requiredPayment.toFixed(2)}
                   </span>
                 </div>
 
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-brand-chocolate-soft">
                   {isInstantBuy
                     ? "100% payment for Instant Buy"
                     : "50% advance payment"}
@@ -392,12 +392,12 @@ export default async function PaymentPage({
 
           {/* Cancellation / Instant Info */}
           {!isInstantBuy ? (
-            <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="mt-5 rounded-2xl border border-brand-cream-deep bg-white p-5">
               <p className="font-bold text-slate-900">
                 Cancellation window
               </p>
 
-              <p className="mt-2 text-sm leading-6 text-slate-500">
+              <p className="mt-2 text-sm leading-6 text-brand-chocolate-soft">
                 This pre-order can be cancelled within 5 minutes of the
                 successful advance payment, subject to the order&apos;s
                 current status and system rules.

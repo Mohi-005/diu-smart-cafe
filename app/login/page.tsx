@@ -255,35 +255,43 @@ export default function LoginPage() {
   const signupHref = `/signup?redirect=${encodeURIComponent(redirectTarget)}`;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-brand-cream px-5 py-12 text-brand-chocolate">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link
             href="/"
-            className="inline-block text-2xl font-black tracking-tight text-slate-950"
+            className="inline-flex items-center gap-2 text-2xl font-black tracking-tight text-brand-chocolate"
           >
-            DIU{" "}
-            <span className="text-emerald-600">
-              Smart Cafe
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-red text-sm font-black text-brand-yellow shadow-sm"
+            >
+              D
+            </span>
+            <span>
+              DIU{" "}
+              <span className="text-brand-red">
+                Smart Cafe
+              </span>
             </span>
           </Link>
 
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-brand-chocolate-soft">
             Secure account login
           </p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/50 sm:p-9">
+        <div className="rounded-3xl border border-brand-chocolate/10 bg-white p-7 shadow-xl shadow-brand-chocolate/10 sm:p-9">
           <div>
-            <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-brand-red">
               Welcome back
             </p>
 
-            <h1 className="mt-2 text-3xl font-black text-slate-950">
+            <h1 className="mt-2 text-3xl font-black text-brand-chocolate">
               Login to DIU Smart Cafe
             </h1>
 
-            <p className="mt-3 text-sm leading-6 text-slate-500">
+            <p className="mt-3 text-sm leading-6 text-brand-chocolate-soft">
               Enter your email and password to continue.
             </p>
           </div>
@@ -297,7 +305,7 @@ export default function LoginPage() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-brand-chocolate"
               >
                 Email
               </label>
@@ -323,7 +331,7 @@ export default function LoginPage() {
                   );
                 }}
                 placeholder="your@email.com"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate caret-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
             </div>
 
@@ -331,13 +339,13 @@ export default function LoginPage() {
               <div className="mb-2 flex items-center justify-between gap-2">
                 <label
                   htmlFor="password"
-                  className="block text-sm font-bold text-slate-700"
+                  className="block text-sm font-bold text-brand-chocolate"
                 >
                   Password
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs font-bold text-emerald-600 transition hover:text-emerald-700"
+                  className="text-xs font-bold text-brand-red transition hover:text-brand-red-dark"
                 >
                   Forgot password?
                 </Link>
@@ -364,12 +372,12 @@ export default function LoginPage() {
                   );
                 }}
                 placeholder="Enter your password"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate caret-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
             </div>
 
             {errorMessage && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700">
+              <div className="rounded-xl border border-brand-red/30 bg-red-50 p-4 text-sm leading-6 text-brand-red-dark">
                 {errorMessage}
               </div>
             )}
@@ -379,7 +387,7 @@ export default function LoginPage() {
               disabled={
                 loading
               }
-              className="w-full rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-xl bg-brand-red px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading
                 ? "Signing in..."
@@ -387,12 +395,12 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 text-center text-sm text-slate-500">
+          <div className="mt-6 text-center text-sm text-brand-chocolate-soft">
             Don&apos;t have a
             student account?{" "}
             <Link
               href={signupHref}
-              className="font-bold text-emerald-600 transition hover:text-emerald-700"
+              className="font-bold text-brand-red transition hover:text-brand-red-dark"
             >
               Create one
             </Link>
@@ -401,7 +409,7 @@ export default function LoginPage() {
           <div className="mt-4 text-center">
             <Link
               href="/"
-              className="text-xs font-semibold text-slate-400 transition hover:text-slate-700"
+              className="text-xs font-semibold text-brand-chocolate-soft/80 transition hover:text-brand-chocolate"
             >
               ← Back to Home
             </Link>

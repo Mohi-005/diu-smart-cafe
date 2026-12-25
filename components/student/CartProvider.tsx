@@ -3,11 +3,14 @@
 import {
   createContext,
   ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { buildCrossCafeWarningMessage } from "./student-order-notifications";
 
 export type CartItem = {
   id: string;
@@ -21,7 +24,14 @@ export type CartItem = {
 
 type AddToCartResult = {
   success: boolean;
+  code?: "CROSS_CAFE_CONFLICT";
   message?: string;
+};
+
+type CrossCafeToastState = {
+  cafeName: string;
+  message: string;
+  seq: number;
 };
 
 type CartContextType = {
@@ -43,6 +53,7 @@ const CartContext = createContext<CartContextType | undefined>(
 
 const CART_STORAGE_KEY = "diu-smart-cafe-cart";
 const MAX_QUANTITY = 20;
+const CROSS_CAFE_TOAST_DURATION_MS = 3000;
 
 export function CartProvider({
   children,
@@ -51,42 +62,86 @@ export function CartProvider({
 }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [crossCafeToast, setCrossCafeToast] =
+    useState<CrossCafeToastState | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const toastSeqRef = useRef(0);
+
+  const dismissCrossCafeToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setCrossCafeToast(null);
+  }, []);
+
+  const showCrossCafeToast = useCallback((currentCafeName: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    const seq = ++toastSeqRef.current;
+    setCrossCafeToast({
+      cafeName: currentCafeName,
+      message: buildCrossCafeWarningMessage(currentCafeName),
+      seq,
+    });
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setCrossCafeToast((current) => (current?.seq === seq ? null : current));
+    }, CROSS_CAFE_TOAST_DURATION_MS);
+  }, []);
 
   useEffect(() => {
-    try {
-      const savedCart = localStorage.getItem(CART_STORAGE_KEY);
-
-      if (savedCart) {
-        const parsedCart = JSON.parse(savedCart);
-
-        if (Array.isArray(parsedCart)) {
-          const safeCart = parsedCart
-            .filter(
-              (item) =>
-                item &&
-                typeof item.id === "string" &&
-                typeof item.name === "string" &&
-                typeof item.price === "number" &&
-                typeof item.cafe_id === "string" &&
-                typeof item.cafe_name === "string"
-            )
-            .map((item) => ({
-              ...item,
-              price: Math.max(0, Number(item.price)),
-              quantity: Math.min(
-                MAX_QUANTITY,
-                Math.max(1, Number(item.quantity) || 1)
-              ),
-            }));
-
-          setItems(safeCart);
-        }
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
       }
-    } catch {
-      localStorage.removeItem(CART_STORAGE_KEY);
-    } finally {
-      setIsHydrated(true);
-    }
+    };
+  }, []);
+
+  useEffect(() => {
+    const hydrateTimer = window.setTimeout(() => {
+      try {
+        const savedCart = localStorage.getItem(CART_STORAGE_KEY);
+
+        if (savedCart) {
+          const parsedCart = JSON.parse(savedCart);
+
+          if (Array.isArray(parsedCart)) {
+            const safeCart = parsedCart
+              .filter(
+                (item) =>
+                  item &&
+                  typeof item.id === "string" &&
+                  typeof item.name === "string" &&
+                  typeof item.price === "number" &&
+                  typeof item.cafe_id === "string" &&
+                  typeof item.cafe_name === "string"
+              )
+              .map((item) => ({
+                ...item,
+                price: Math.max(0, Number(item.price)),
+                quantity: Math.min(
+                  MAX_QUANTITY,
+                  Math.max(1, Number(item.quantity) || 1)
+                ),
+              }));
+
+            setItems(safeCart);
+          }
+        }
+      } catch {
+        localStorage.removeItem(CART_STORAGE_KEY);
+      } finally {
+        setIsHydrated(true);
+      }
+    }, 0);
+
+    return () => {
+      window.clearTimeout(hydrateTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -111,11 +166,12 @@ export function CartProvider({
       items.length > 0 &&
       items[0].cafe_id !== item.cafe_id
     ) {
+      const warningMessage = buildCrossCafeWarningMessage(items[0].cafe_name);
+      showCrossCafeToast(items[0].cafe_name);
       return {
         success: false,
-        message:
-          `Your cart already contains food from ${items[0].cafe_name}. ` +
-          `Please complete or clear that cart before ordering from ${item.cafe_name}.`,
+        code: "CROSS_CAFE_CONFLICT",
+        message: warningMessage,
       };
     }
 
@@ -239,6 +295,41 @@ export function CartProvider({
       }}
     >
       {children}
+
+      {crossCafeToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-x-3 bottom-4 z-[105] mx-auto w-auto max-w-sm sm:inset-x-auto sm:bottom-5 sm:right-5 sm:mx-0 sm:w-full"
+        >
+          <div className="flex items-start gap-3 rounded-2xl border-2 border-[#F4B41A] bg-[#3A1F16] p-4 text-[#FFF8ED] shadow-2xl shadow-black/30 transition-all duration-200">
+            <div
+              aria-hidden="true"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4B41A] text-base font-black text-[#3A1F16]"
+            >
+              !
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-black tracking-tight text-white">
+                Complete your current order first
+              </p>
+              <p className="mt-1 text-xs leading-5 text-[#FFF8ED]/90">
+                {crossCafeToast.message}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={dismissCrossCafeToast}
+              aria-label="Dismiss cart warning"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/20 text-sm font-bold text-[#FFF8ED]/80 transition hover:bg-white/10 hover:text-white"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
     </CartContext.Provider>
   );
 }

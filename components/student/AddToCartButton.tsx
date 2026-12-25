@@ -75,6 +75,11 @@ export default function AddToCartButton({
     });
 
     if (!result.success) {
+      // Cross-cafe conflicts are displayed via the global CartProvider toast.
+      if (result.code === "CROSS_CAFE_CONFLICT") {
+        setMessage("");
+        return;
+      }
       setMessage(result.message ?? "Unable to add item.");
       return;
     }

@@ -93,35 +93,40 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-5 py-12 text-slate-900">
+    <main className="min-h-screen bg-brand-cream px-5 py-12 text-brand-chocolate">
       <div className="mx-auto max-w-md">
         <div className="mb-8 text-center">
-          <Link href="/" className="text-2xl font-black text-slate-950">
-            DIU <span className="text-emerald-600">Smart Cafe</span>
+          <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black text-brand-chocolate">
+            <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-red text-sm font-black text-brand-yellow shadow-sm">
+              D
+            </span>
+            <span>
+              DIU <span className="text-brand-red">Smart Cafe</span>
+            </span>
           </Link>
-          <p className="mt-2 text-sm text-slate-500">Reset Password</p>
+          <p className="mt-2 text-sm text-brand-chocolate-soft">Reset Password</p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
-          <h1 className="text-2xl font-black tracking-tight text-slate-950">
+        <div className="rounded-3xl border border-brand-chocolate/10 bg-white p-7 shadow-xl shadow-brand-chocolate/10 sm:p-8">
+          <h1 className="text-2xl font-black tracking-tight text-brand-chocolate">
             Set a new password
           </h1>
 
           {sessionState === "checking" && (
-            <p className="mt-5 text-sm text-slate-500">
+            <p className="mt-5 text-sm text-brand-chocolate-soft">
               Verifying your recovery link...
             </p>
           )}
 
           {sessionState === "invalid" && (
             <div className="mt-6 space-y-4">
-              <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700">
+              <div className="rounded-2xl border border-brand-red/30 bg-red-50 p-4 text-sm leading-6 text-brand-red-dark">
                 This password recovery link is missing, expired, or invalid.
                 Please request a new reset email.
               </div>
               <Link
                 href="/forgot-password"
-                className="block w-full rounded-xl bg-emerald-600 px-5 py-3 text-center text-sm font-bold text-white hover:bg-emerald-700"
+                className="block w-full rounded-xl bg-brand-red px-5 py-3 text-center text-sm font-extrabold text-white hover:bg-brand-red-dark"
               >
                 Request New Reset Link
               </Link>
@@ -133,7 +138,7 @@ export default function ResetPasswordPage() {
               <div>
                 <label
                   htmlFor="new-password"
-                  className="mb-2 block text-sm font-bold text-slate-700"
+                  className="mb-2 block text-sm font-bold text-brand-chocolate"
                 >
                   New Password
                 </label>
@@ -149,14 +154,14 @@ export default function ResetPasswordPage() {
                     setErrorMessage("");
                   }}
                   placeholder="Minimum 8 characters"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                  className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="confirm-new-password"
-                  className="mb-2 block text-sm font-bold text-slate-700"
+                  className="mb-2 block text-sm font-bold text-brand-chocolate"
                 >
                   Confirm New Password
                 </label>
@@ -172,7 +177,7 @@ export default function ResetPasswordPage() {
                     setErrorMessage("");
                   }}
                   placeholder="Re-enter your new password"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                  className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
                 />
               </div>
 
@@ -191,17 +196,17 @@ export default function ResetPasswordPage() {
               <button
                 type="submit"
                 disabled={loading || Boolean(successMessage)}
-                className="w-full rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-xl bg-brand-red px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? "Updating password..." : "Update Password"}
               </button>
             </form>
           )}
 
-          <div className="mt-6 border-t border-slate-200 pt-5 text-center text-sm text-slate-500">
+          <div className="mt-6 border-t border-brand-cream-deep pt-5 text-center text-sm text-brand-chocolate-soft">
             <Link
               href="/login"
-              className="font-bold text-emerald-600 hover:text-emerald-700"
+              className="font-bold text-brand-red hover:text-brand-red-dark"
             >
               ← Back to Login
             </Link>

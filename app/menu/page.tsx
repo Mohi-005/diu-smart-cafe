@@ -8,6 +8,7 @@ import {
 } from "@/lib/categories";
 import StudentHeader from "@/components/student/StudentHeader";
 import AddToCartButton from "@/components/student/AddToCartButton";
+import FavoriteFoodButton from "@/components/student/FavoriteFoodButton";
 import Footer from "@/components/Footer";
 
 type MenuPageProps = {
@@ -140,8 +141,12 @@ function renderFoodGrid(
                 </span>
               )}
 
+              <div className="absolute right-3 top-3 z-10">
+                <FavoriteFoodButton menuItemId={item.id} foodName={item.name} />
+              </div>
+
               <span
-                className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-sm ${
+                className={`absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-sm ${
                   item.is_available
                     ? "bg-brand-yellow text-brand-chocolate"
                     : "bg-brand-chocolate text-brand-cream"

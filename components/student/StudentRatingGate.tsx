@@ -210,14 +210,14 @@ export default function StudentRatingGate() {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 px-4 py-6 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#3A1F16]/55 px-4 py-6 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="optional-rating-title"
-        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-amber-200 bg-white shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-brand-yellow/70 bg-white shadow-2xl"
       >
-        <div className="border-b border-amber-100 bg-amber-50 px-6 py-5 sm:px-7">
+        <div className="border-b border-brand-cream-deep bg-brand-cream px-6 py-5 sm:px-7">
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-black uppercase tracking-wider text-amber-700">
@@ -226,7 +226,7 @@ export default function StudentRatingGate() {
 
               <h2
                 id="optional-rating-title"
-                className="mt-1.5 text-xl font-black text-slate-950 sm:text-2xl"
+                className="mt-1.5 text-xl font-black text-brand-chocolate sm:text-2xl"
               >
                 How was your collected order?
               </h2>
@@ -236,7 +236,7 @@ export default function StudentRatingGate() {
               type="button"
               onClick={handleSkip}
               aria-label="Close review prompt"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-white text-lg font-bold text-slate-600 transition hover:bg-amber-100 hover:text-slate-950"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-yellow/70 bg-white text-lg font-bold text-slate-600 transition hover:bg-amber-100 hover:text-brand-chocolate"
             >
               ×
             </button>
@@ -264,10 +264,10 @@ export default function StudentRatingGate() {
                   className="rounded-2xl border border-slate-200 bg-white p-4"
                 >
                   <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-black text-slate-950">
+                    <h3 className="font-black text-brand-chocolate">
                       {item.food_name}
                     </h3>
-                    <span className="text-xs font-semibold text-slate-500">
+                    <span className="text-xs font-semibold text-brand-chocolate-soft">
                       {selectedRating ? `${selectedRating}/5` : "Optional"}
                     </span>
                   </div>
@@ -287,7 +287,7 @@ export default function StudentRatingGate() {
                           selectedRating !== null &&
                           selectedRating !== undefined &&
                           value <= selectedRating
-                            ? "bg-amber-500 text-white"
+                            ? "bg-brand-yellow text-brand-chocolate"
                             : "border border-slate-300 bg-white text-slate-400 hover:bg-amber-50 hover:text-amber-500"
                         }`}
                         aria-label={`Rate ${item.food_name} ${value} out of 5`}

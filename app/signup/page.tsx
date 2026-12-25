@@ -177,31 +177,39 @@ export default function SignupPage() {
   const loginHref = `/login?redirect=${encodeURIComponent(redirectTarget)}`;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
+    <main className="flex min-h-screen items-center justify-center bg-brand-cream px-5 py-12 text-brand-chocolate">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <Link
             href="/"
-            className="inline-block text-2xl font-black tracking-tight text-slate-950"
+            className="inline-flex items-center gap-2 text-2xl font-black tracking-tight text-brand-chocolate"
           >
-            DIU <span className="text-emerald-600">Smart Cafe</span>
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-red text-sm font-black text-brand-yellow shadow-sm"
+            >
+              D
+            </span>
+            <span>
+              DIU <span className="text-brand-red">Smart Cafe</span>
+            </span>
           </Link>
 
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-brand-chocolate-soft">
             Student account registration
           </p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/50 sm:p-9">
-          <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
+        <div className="rounded-3xl border border-brand-chocolate/10 bg-white p-7 shadow-xl shadow-brand-chocolate/10 sm:p-9">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-brand-red">
             Create account
           </p>
 
-          <h1 className="mt-2 text-3xl font-black text-slate-950">
+          <h1 className="mt-2 text-3xl font-black text-brand-chocolate">
             Join DIU Smart Cafe
           </h1>
 
-          <p className="mt-3 text-sm leading-6 text-slate-500">
+          <p className="mt-3 text-sm leading-6 text-brand-chocolate-soft">
             Create your student account to place food pre-orders.
           </p>
 
@@ -209,7 +217,7 @@ export default function SignupPage() {
             <div>
               <label
                 htmlFor="fullName"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-brand-chocolate"
               >
                 Full Name
               </label>
@@ -225,14 +233,14 @@ export default function SignupPage() {
                   setErrorMessage("");
                 }}
                 placeholder="Your full name"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
             </div>
 
             <div>
               <label
                 htmlFor="username"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-brand-chocolate"
               >
                 Username
               </label>
@@ -250,7 +258,7 @@ export default function SignupPage() {
                   setErrorMessage("");
                 }}
                 placeholder="e.g. mohidul_123"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
 
               <p className="mt-2 text-xs text-slate-400">
@@ -261,7 +269,7 @@ export default function SignupPage() {
             <div>
               <label
                 htmlFor="phoneNumber"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-brand-chocolate"
               >
                 Phone Number
               </label>
@@ -281,7 +289,7 @@ export default function SignupPage() {
                   setErrorMessage("");
                 }}
                 placeholder="01712345678"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
 
               <p className="mt-2 text-xs text-slate-400">
@@ -292,7 +300,7 @@ export default function SignupPage() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-brand-chocolate"
               >
                 Email
               </label>
@@ -308,14 +316,14 @@ export default function SignupPage() {
                   setErrorMessage("");
                 }}
                 placeholder="your@email.com"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-brand-chocolate"
               >
                 Password
               </label>
@@ -331,14 +339,14 @@ export default function SignupPage() {
                   setErrorMessage("");
                 }}
                 placeholder="At least 6 characters"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
             </div>
 
             <div>
               <label
                 htmlFor="confirmPassword"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-brand-chocolate"
               >
                 Confirm Password
               </label>
@@ -354,7 +362,7 @@ export default function SignupPage() {
                   setErrorMessage("");
                 }}
                 placeholder="Re-enter your password"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 caret-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
               />
             </div>
 
@@ -373,18 +381,18 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-xl bg-brand-red px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Creating account..." : "Create Account"}
             </button>
           </form>
 
-          <div className="mt-7 border-t border-slate-200 pt-6 text-center">
-            <p className="text-sm text-slate-500">
+          <div className="mt-7 border-t border-brand-cream-deep pt-6 text-center">
+            <p className="text-sm text-brand-chocolate-soft">
               Already have an account?{" "}
               <Link
                 href={loginHref}
-                className="font-bold text-emerald-600 hover:text-emerald-700"
+                className="font-bold text-brand-red hover:text-brand-red-dark"
               >
                 Login
               </Link>
