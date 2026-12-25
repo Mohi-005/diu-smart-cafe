@@ -17,6 +17,9 @@ type StudentDashboardShellProps = {
   displayName: string;
   email: string;
   activeNotifications?: NotificationOrderItem[];
+  onRefresh?: () => void | Promise<void>;
+  isRefreshing?: boolean;
+  refreshStatus?: "idle" | "success" | "error";
   children: ReactNode;
 };
 
@@ -90,6 +93,9 @@ export default function StudentDashboardShell({
   displayName,
   email,
   activeNotifications = [],
+  onRefresh,
+  isRefreshing = false,
+  refreshStatus = "idle",
   children,
 }: StudentDashboardShellProps) {
   const pathname = usePathname();
@@ -315,13 +321,13 @@ export default function StudentDashboardShell({
       {/* Right Column: Top Header + Main Content */}
       <div className="flex min-h-screen flex-col lg:pl-[287px]">
         {/* Top Header (69px height) */}
-        <header className="sticky top-0 z-30 flex h-[69px] shrink-0 items-center justify-between gap-2 border-b border-[#F2E5D4] bg-[#FFFBF6]/95 px-3 backdrop-blur sm:px-6 lg:pl-[30px] lg:pr-8">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+        <header className="sticky top-0 z-30 flex h-[69px] shrink-0 items-center justify-between gap-1.5 border-b border-[#F2E5D4] bg-[#FFFBF6]/95 px-2.5 backdrop-blur sm:gap-2 sm:px-6 lg:pl-[30px] lg:pr-8">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E7D4BA] bg-white text-[#3A1F16] transition hover:bg-[#FDEDD3] lg:hidden"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E7D4BA] bg-white text-[#3A1F16] transition hover:bg-[#FDEDD3] sm:h-10 sm:w-10 lg:hidden"
             >
               <svg
                 aria-hidden="true"
@@ -338,7 +344,7 @@ export default function StudentDashboardShell({
 
             <Link
               href="/"
-              className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[15px] font-black tracking-tight text-[#3A1F16] sm:text-base lg:hidden"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[14px] font-black tracking-tight text-[#3A1F16] sm:gap-2 sm:text-base lg:hidden"
             >
               <span
                 aria-hidden="true"
@@ -352,8 +358,69 @@ export default function StudentDashboardShell({
             </Link>
           </div>
 
-          {/* Right side: Bell + Dark Chocolate Avatar + Dynamic Student Name */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+          {/* Right side: [ Refresh Button ] [ Notification Bell ] [ Student Avatar ] */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
+            {onRefresh && (
+              <div className="relative flex shrink-0 items-center">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (isRefreshing) return;
+                    void onRefresh();
+                  }}
+                  disabled={isRefreshing}
+                  aria-label="Refresh dashboard data"
+                  title="Refresh dashboard data"
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[#3A1F16] transition disabled:cursor-wait disabled:opacity-65 ${
+                    refreshStatus === "error"
+                      ? "border-[#C8282B]/40 bg-red-50 text-[#9F1D20] hover:bg-red-100"
+                      : refreshStatus === "success"
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        : "border-[#E7D4BA] bg-white hover:bg-[#FDEDD3]"
+                  }`}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className={`h-[17px] w-[17px] ${isRefreshing ? "animate-spin" : ""}`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.15"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                    <path d="M21 3v5h-5" />
+                  </svg>
+                </button>
+
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className={
+                    isRefreshing || refreshStatus !== "idle"
+                      ? `pointer-events-none absolute right-0 top-full z-40 mt-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold shadow-sm ${
+                          refreshStatus === "error"
+                            ? "border-[#C8282B]/30 bg-red-50 text-[#9F1D20]"
+                            : refreshStatus === "success"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-[#E7D4BA] bg-[#FFF8ED] text-[#6B4232]"
+                        }`
+                      : "sr-only"
+                  }
+                >
+                  {isRefreshing
+                    ? "Refreshing..."
+                    : refreshStatus === "success"
+                      ? "Updated"
+                      : refreshStatus === "error"
+                        ? "Failed"
+                        : ""}
+                </span>
+              </div>
+            )}
+
             <div className="relative" ref={bellMenuRef}>
               <button
                 type="button"
@@ -363,7 +430,7 @@ export default function StudentDashboardShell({
                 }}
                 aria-label="Order notifications"
                 aria-expanded={bellOpen}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#3A1F16] transition hover:bg-[#FDEDD3]"
+                className="relative flex h-9 w-9 items-center justify-center rounded-full text-[#3A1F16] transition hover:bg-[#FDEDD3] sm:h-10 sm:w-10"
               >
                 <svg
                   aria-hidden="true"
@@ -430,9 +497,9 @@ export default function StudentDashboardShell({
                 }}
                 aria-expanded={profileMenuOpen}
                 aria-label="Account menu"
-                className="flex min-h-10 items-center gap-1.5 rounded-full py-1 pl-1 pr-1 transition hover:bg-[#FDEDD3]/70 sm:gap-2.5 sm:pr-2"
+                className="flex min-h-9 items-center gap-1 rounded-full py-1 pl-0.5 pr-0.5 transition hover:bg-[#FDEDD3]/70 sm:min-h-10 sm:gap-2.5 sm:pl-1 sm:pr-2"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3A1F16] text-sm font-black text-white">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#3A1F16] text-xs font-black text-white sm:h-9 sm:w-9 sm:text-sm">
                   {initial}
                 </span>
                 <span className="hidden max-w-44 truncate text-sm font-bold text-[#3A1F16] sm:block">

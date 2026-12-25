@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -185,8 +185,15 @@ export default function StudentPage() {
   const [email, setEmail] = useState("");
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState<
+    "idle" | "success" | "error"
+  >("idle");
   const [error, setError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+
+  const refreshingRef = useRef(false);
+  const refreshStatusTimerRef = useRef<number | null>(null);
 
   const [activeOrders, setActiveOrders] = useState<DashboardOrder[]>([]);
   const [totalActiveCount, setTotalActiveCount] = useState(0);
@@ -206,174 +213,236 @@ export default function StudentPage() {
   );
   const [historySearch, setHistorySearch] = useState("");
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        router.replace("/login");
-        return;
+  const loadDashboard = useCallback(
+    async (options?: { silent?: boolean }): Promise<boolean> => {
+      const silent = options?.silent === true;
+      if (silent) {
+        if (refreshingRef.current) return false;
+        refreshingRef.current = true;
+        setIsRefreshing(true);
+      } else {
+        setLoading(true);
       }
+      setError("");
 
-      setEmail(user.email ?? "");
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
 
-      const { data: profileData, error: profileError } = await supabase
-        .from("profiles")
-        .select("role, full_name, username, is_frozen")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (profileError) {
-        console.error(profileError);
-        router.replace("/login");
-        return;
-      }
-
-      if (profileData?.role === "shopkeeper") {
-        router.replace("/shopkeeper");
-        return;
-      }
-
-      if (profileData?.role === "admin") {
-        router.replace("/admin");
-        return;
-      }
-
-      if (profileData?.role !== "student" || profileData.is_frozen === true) {
-        router.replace("/login");
-        return;
-      }
-
-      setProfile(profileData as StudentProfile);
-
-      // Fetch ALL active orders count + STRICTLY 2 latest active orders for preview
-      // + STRICTLY 2 most recent non-active historical orders
-      const [activePrimaryRes, historyPrimaryRes] = await Promise.all([
-        supabase
-          .from("orders")
-          .select(
-            "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
-            { count: "exact" }
-          )
-          .eq("student_id", user.id)
-          .in("status", [...ACTIVE_ORDER_STATUSES])
-          .order("created_at", { ascending: false })
-          .limit(2),
-        supabase
-          .from("orders")
-          .select(
-            "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
-          )
-          .eq("student_id", user.id)
-          .in("status", ["collected", "cancelled"])
-          .order("created_at", { ascending: false })
-          .limit(2),
-      ]);
-
-      let fetchedActive: DashboardOrder[] = [];
-      let fetchedActiveCount = 0;
-      let activeError = activePrimaryRes.error;
-      if (!activeError) {
-        fetchedActive = (activePrimaryRes.data ?? []) as DashboardOrder[];
-        fetchedActiveCount = activePrimaryRes.count ?? fetchedActive.length;
-      } else if (isMissingSchemaError(activeError)) {
-        const fb = await supabase
-          .from("orders")
-          .select(
-            "id, token_code, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
-            { count: "exact" }
-          )
-          .eq("student_id", user.id)
-          .in("status", [...ACTIVE_ORDER_STATUSES])
-          .order("created_at", { ascending: false })
-          .limit(2);
-        activeError = fb.error;
-        fetchedActive = (fb.data ?? []) as DashboardOrder[];
-        fetchedActiveCount = fb.count ?? fetchedActive.length;
-      }
-
-      let fetchedHistory: DashboardOrder[] = [];
-      let historyError = historyPrimaryRes.error;
-      if (!historyError) {
-        fetchedHistory = (historyPrimaryRes.data ?? []) as DashboardOrder[];
-      } else if (isMissingSchemaError(historyError)) {
-        const fb = await supabase
-          .from("orders")
-          .select(
-            "id, token_code, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
-          )
-          .eq("student_id", user.id)
-          .in("status", ["collected", "cancelled"])
-          .order("created_at", { ascending: false })
-          .limit(2);
-        historyError = fb.error;
-        fetchedHistory = (fb.data ?? []) as DashboardOrder[];
-      }
-
-      if (activeError || historyError) {
-        console.error(activeError ?? historyError);
-        setError("Unable to load your dashboard orders right now.");
-        return;
-      }
-
-      setActiveOrders(fetchedActive);
-      setTotalActiveCount(fetchedActiveCount);
-      setRecentHistoryOrders(fetchedHistory);
-
-      const allDisplayed = [...fetchedActive, ...fetchedHistory];
-      if (allDisplayed.length === 0) {
-        setCafesById({});
-        setPaymentsByOrderId({});
-        return;
-      }
-
-      const uniqueCafeIds = Array.from(
-        new Set(allDisplayed.map((order) => order.cafe_id).filter(Boolean))
-      );
-      const activeIds = fetchedActive.map((order) => order.id);
-
-      const [cafesRes, paymentsRes] = await Promise.all([
-        supabase
-          .from("cafes")
-          .select("id, name, logo_url")
-          .in("id", uniqueCafeIds),
-        activeIds.length > 0
-          ? supabase
-              .from("payments")
-              .select(
-                "id, order_id, payment_stage, amount, status, payment_method"
-              )
-              .in("order_id", activeIds)
-              .eq("student_id", user.id)
-          : Promise.resolve({ data: [] }),
-      ]);
-
-      const nextCafes: Record<string, StudentCafeSummary> = {};
-      for (const cafe of (cafesRes.data ?? []) as StudentCafeSummary[]) {
-        nextCafes[cafe.id] = cafe;
-      }
-      setCafesById(nextCafes);
-
-      const nextPayments: Record<string, StudentOrderPayment[]> = {};
-      for (const payment of (paymentsRes.data ?? []) as StudentOrderPayment[]) {
-        if (!nextPayments[payment.order_id]) {
-          nextPayments[payment.order_id] = [];
+        if (!user) {
+          router.replace("/login");
+          return false;
         }
-        nextPayments[payment.order_id].push(payment);
+
+        const { data: profileData, error: profileError } = await supabase
+          .from("profiles")
+          .select("role, full_name, username, is_frozen")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (profileError) {
+          console.error(profileError);
+          if (silent) {
+            setError("Unable to refresh your dashboard right now. Please try again.");
+            return false;
+          }
+          router.replace("/login");
+          return false;
+        }
+
+        if (profileData?.role === "shopkeeper") {
+          router.replace("/shopkeeper");
+          return false;
+        }
+
+        if (profileData?.role === "admin") {
+          router.replace("/admin");
+          return false;
+        }
+
+        if (profileData?.role !== "student" || profileData.is_frozen === true) {
+          router.replace("/login");
+          return false;
+        }
+
+        // Fetch ALL active orders count + STRICTLY 2 latest active orders for preview
+        // + STRICTLY 2 most recent non-active historical orders
+        const [activePrimaryRes, historyPrimaryRes] = await Promise.all([
+          supabase
+            .from("orders")
+            .select(
+              "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
+              { count: "exact" }
+            )
+            .eq("student_id", user.id)
+            .in("status", [...ACTIVE_ORDER_STATUSES])
+            .order("created_at", { ascending: false })
+            .limit(2),
+          supabase
+            .from("orders")
+            .select(
+              "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
+            )
+            .eq("student_id", user.id)
+            .in("status", ["collected", "cancelled"])
+            .order("created_at", { ascending: false })
+            .limit(2),
+        ]);
+
+        let fetchedActive: DashboardOrder[] = [];
+        let fetchedActiveCount = 0;
+        let activeError = activePrimaryRes.error;
+        if (!activeError) {
+          fetchedActive = (activePrimaryRes.data ?? []) as DashboardOrder[];
+          fetchedActiveCount = activePrimaryRes.count ?? fetchedActive.length;
+        } else if (isMissingSchemaError(activeError)) {
+          const fb = await supabase
+            .from("orders")
+            .select(
+              "id, token_code, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
+              { count: "exact" }
+            )
+            .eq("student_id", user.id)
+            .in("status", [...ACTIVE_ORDER_STATUSES])
+            .order("created_at", { ascending: false })
+            .limit(2);
+          activeError = fb.error;
+          fetchedActive = (fb.data ?? []) as DashboardOrder[];
+          fetchedActiveCount = fb.count ?? fetchedActive.length;
+        }
+
+        let fetchedHistory: DashboardOrder[] = [];
+        let historyError = historyPrimaryRes.error;
+        if (!historyError) {
+          fetchedHistory = (historyPrimaryRes.data ?? []) as DashboardOrder[];
+        } else if (isMissingSchemaError(historyError)) {
+          const fb = await supabase
+            .from("orders")
+            .select(
+              "id, token_code, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
+            )
+            .eq("student_id", user.id)
+            .in("status", ["collected", "cancelled"])
+            .order("created_at", { ascending: false })
+            .limit(2);
+          historyError = fb.error;
+          fetchedHistory = (fb.data ?? []) as DashboardOrder[];
+        }
+
+        if (activeError || historyError) {
+          console.error(activeError ?? historyError);
+          setError(
+            silent
+              ? "Unable to refresh your dashboard right now. Showing last loaded data."
+              : "Unable to load your dashboard orders right now."
+          );
+          return false;
+        }
+
+        const allDisplayed = [...fetchedActive, ...fetchedHistory];
+        let nextCafes: Record<string, StudentCafeSummary> = {};
+        let nextPayments: Record<string, StudentOrderPayment[]> = {};
+
+        if (allDisplayed.length > 0) {
+          const uniqueCafeIds = Array.from(
+            new Set(allDisplayed.map((order) => order.cafe_id).filter(Boolean))
+          );
+          const activeIds = fetchedActive.map((order) => order.id);
+
+          const [cafesRes, paymentsRes] = await Promise.all([
+            supabase
+              .from("cafes")
+              .select("id, name, logo_url")
+              .in("id", uniqueCafeIds),
+            activeIds.length > 0
+              ? supabase
+                  .from("payments")
+                  .select(
+                    "id, order_id, payment_stage, amount, status, payment_method"
+                  )
+                  .in("order_id", activeIds)
+                  .eq("student_id", user.id)
+              : Promise.resolve({ data: [], error: null }),
+          ]);
+
+          if (cafesRes.error || ("error" in paymentsRes && paymentsRes.error)) {
+            console.error(cafesRes.error ?? paymentsRes.error);
+            if (silent) {
+              setError(
+                "Unable to refresh your dashboard right now. Showing last loaded data."
+              );
+              return false;
+            }
+          }
+
+          nextCafes = {};
+          for (const cafe of (cafesRes.data ?? []) as StudentCafeSummary[]) {
+            nextCafes[cafe.id] = cafe;
+          }
+
+          nextPayments = {};
+          for (const payment of (paymentsRes.data ?? []) as StudentOrderPayment[]) {
+            if (!nextPayments[payment.order_id]) {
+              nextPayments[payment.order_id] = [];
+            }
+            nextPayments[payment.order_id].push(payment);
+          }
+        }
+
+        // Commit updated state atomically only after fetch succeeds
+        setEmail(user.email ?? "");
+        setProfile(profileData as StudentProfile);
+        setActiveOrders(fetchedActive);
+        setTotalActiveCount(fetchedActiveCount);
+        setRecentHistoryOrders(fetchedHistory);
+        setCafesById(nextCafes);
+        setPaymentsByOrderId(nextPayments);
+        return true;
+      } catch (err) {
+        console.error(err);
+        setError(
+          silent
+            ? "Unable to refresh your dashboard right now. Showing last loaded data."
+            : "Something went wrong while loading your dashboard."
+        );
+        return false;
+      } finally {
+        if (silent) {
+          refreshingRef.current = false;
+          setIsRefreshing(false);
+        } else {
+          setLoading(false);
+        }
       }
-      setPaymentsByOrderId(nextPayments);
-    } catch (err) {
-      console.error(err);
-      setError("Something went wrong while loading your dashboard.");
-    } finally {
-      setLoading(false);
+    },
+    [router]
+  );
+
+  const handleManualRefresh = useCallback(async () => {
+    if (refreshingRef.current || loading) return;
+
+    if (refreshStatusTimerRef.current !== null) {
+      window.clearTimeout(refreshStatusTimerRef.current);
+      refreshStatusTimerRef.current = null;
     }
-  }, [router]);
+    setRefreshStatus("idle");
+
+    const ok = await loadDashboard({ silent: true });
+    setRefreshStatus(ok ? "success" : "error");
+    refreshStatusTimerRef.current = window.setTimeout(() => {
+      setRefreshStatus("idle");
+      refreshStatusTimerRef.current = null;
+    }, ok ? 2200 : 3500);
+  }, [loadDashboard, loading]);
+
+  useEffect(() => {
+    return () => {
+      if (refreshStatusTimerRef.current !== null) {
+        window.clearTimeout(refreshStatusTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const startTimer = window.setTimeout(() => {
@@ -485,6 +554,9 @@ export default function StudentPage() {
       displayName={displayName}
       email={email}
       activeNotifications={activeNotifications}
+      onRefresh={handleManualRefresh}
+      isRefreshing={isRefreshing}
+      refreshStatus={refreshStatus}
     >
       {loading ? (
         <div className="flex min-h-[60vh] items-center justify-center">
