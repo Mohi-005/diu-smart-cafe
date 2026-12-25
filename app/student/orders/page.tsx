@@ -69,6 +69,17 @@ export default function StudentOrdersPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<OrderFilter>("all");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const initialQuery = new URLSearchParams(window.location.search).get("q");
+    if (initialQuery && initialQuery.trim()) {
+      const timer = window.setTimeout(() => {
+        setSearch(initialQuery.trim());
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, []);
   const [refundFilterSupport, setRefundFilterSupport] = useState({
     hasRefundPending: false,
     hasRefunded: false,
