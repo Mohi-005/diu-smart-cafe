@@ -75,9 +75,27 @@ export default function FoodCard({
           {category}
         </p>
 
-        <h3 className="mt-1 line-clamp-1 text-lg font-black tracking-tight text-brand-chocolate">
-          {name}
-        </h3>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <h3 className="min-w-0 flex-1 line-clamp-1 text-lg font-black tracking-tight text-brand-chocolate">
+            {name}
+          </h3>
+
+          {averageRating !== null && ratingCount > 0 ? (
+            <p className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-extrabold text-brand-chocolate">
+              <span aria-hidden="true" className="text-brand-yellow">
+                ★
+              </span>
+              <span>{averageRating.toFixed(1)}/5</span>
+              <span className="font-semibold text-brand-chocolate-soft">
+                ({ratingCount})
+              </span>
+            </p>
+          ) : (
+            <p className="shrink-0 whitespace-nowrap text-[11px] font-medium text-brand-chocolate-soft/80">
+              No ratings
+            </p>
+          )}
+        </div>
 
         <Link
           href={`/cafes/${encodeURIComponent(cafeId)}`}
@@ -85,24 +103,6 @@ export default function FoodCard({
         >
           {cafe}
         </Link>
-
-        <div className="mt-2.5">
-          {averageRating !== null && ratingCount > 0 ? (
-            <p className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-chocolate">
-              <span aria-hidden="true" className="text-brand-yellow">
-                ★
-              </span>
-              <span>{averageRating.toFixed(1)}</span>
-              <span className="font-semibold text-brand-chocolate-soft">
-                ({ratingCount})
-              </span>
-            </p>
-          ) : (
-            <p className="text-xs font-medium text-brand-chocolate-soft/80">
-              No ratings yet
-            </p>
-          )}
-        </div>
 
         <div className="mt-auto flex items-end justify-between gap-3 pt-5">
           <div>

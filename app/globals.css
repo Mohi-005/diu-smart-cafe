@@ -45,6 +45,16 @@ body {
   }
 }
 
+@keyframes food-blink-subtle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
 .food-marquee-track {
   display: flex;
   width: max-content;
@@ -53,8 +63,10 @@ body {
   }
 }
 
-.food-marquee-track[data-paused="true"] {
-  animation-play-state: paused;
+.food-blink-subtle {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: food-blink-subtle 3.2s ease-in-out infinite;
+  }
 }
 
 /* Native modal scroll containment (keeps root scrollbar stable) */

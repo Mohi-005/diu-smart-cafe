@@ -163,9 +163,27 @@ function renderFoodGrid(
                 )}
               </div>
 
-              <h2 className="mt-1.5 text-lg font-black text-brand-chocolate">
-                {item.name}
-              </h2>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <h2 className="min-w-0 flex-1 text-lg font-black text-brand-chocolate">
+                  {item.name}
+                </h2>
+
+                {rating && rating.rating_count > 0 ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-extrabold text-brand-chocolate">
+                    <span aria-hidden="true" className="text-brand-yellow">
+                      ★
+                    </span>
+                    {Number(rating.average_rating).toFixed(1)}/5{" "}
+                    <span className="font-semibold text-brand-chocolate-soft">
+                      ({rating.rating_count})
+                    </span>
+                  </span>
+                ) : (
+                  <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-brand-chocolate-soft/80">
+                    No ratings
+                  </span>
+                )}
+              </div>
 
               {showCafeName && (
                 <Link
@@ -181,24 +199,6 @@ function renderFoodGrid(
                   {item.description}
                 </p>
               )}
-
-              <div className="mt-3">
-                {rating && rating.rating_count > 0 ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-chocolate">
-                    <span aria-hidden="true" className="text-brand-yellow">
-                      ★
-                    </span>
-                    {Number(rating.average_rating).toFixed(1)}{" "}
-                    <span className="font-semibold text-brand-chocolate-soft">
-                      ({rating.rating_count})
-                    </span>
-                  </span>
-                ) : (
-                  <span className="text-xs font-medium text-brand-chocolate-soft/80">
-                    No ratings yet
-                  </span>
-                )}
-              </div>
 
               <div className="mt-auto pt-4">
                 <div className="flex items-baseline gap-2">
@@ -328,7 +328,6 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
           .from("menu_categories")
           .select("id, name")
           .eq("cafe_id", cafe.id)
-          .eq("is_active", true)
           .order("name", { ascending: true }),
         supabase
           .from("menu_items")

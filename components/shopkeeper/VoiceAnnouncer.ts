@@ -126,6 +126,43 @@ class ShopkeeperVoiceQueue {
     return true;
   }
 
+  private preferredVoice(): SpeechSynthesisVoice | null {
+    if (!this.isSupported()) {
+      return null;
+    }
+
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) {
+      return null;
+    }
+
+    const preferredNames = [
+      "google us english",
+      "google uk english female",
+      "google uk english male",
+      "microsoft aria",
+      "microsoft jenny",
+      "microsoft guy",
+      "samantha",
+      "daniel",
+      "karen",
+      "moira",
+      "aria",
+    ];
+
+    for (const target of preferredNames) {
+      const match = voices.find((v) => v.name.toLowerCase().includes(target));
+      if (match) return match;
+    }
+
+    return (
+      voices.find((v) => v.lang.toLowerCase() === "en-us") ??
+      voices.find((v) => v.lang.toLowerCase() === "en-gb") ??
+      voices.find((v) => v.lang.toLowerCase().startsWith("en")) ??
+      null
+    );
+  }
+
   private drain() {
     if (this.speaking || this.muted || !this.isSupported()) {
       return;
@@ -139,8 +176,14 @@ class ShopkeeperVoiceQueue {
     this.speaking = true;
 
     const utterance = new SpeechSynthesisUtterance(next.text);
-    utterance.lang = "en-US";
-    utterance.rate = 0.92;
+    const voice = this.preferredVoice();
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+    } else {
+      utterance.lang = "en-US";
+    }
+    utterance.rate = 0.85;
     utterance.pitch = 1;
 
     const finish = () => {

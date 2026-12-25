@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import AdminCommentsPanel from "@/components/admin/AdminCommentsPanel";
 
 const supabase = createClient();
 
@@ -44,7 +45,8 @@ type Student = {
 
 type ControlTab =
   | "shops"
-  | "students";
+  | "students"
+  | "reviews";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -1118,6 +1120,23 @@ export default function AdminPage() {
               >
                 Student Control
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveTab(
+                    "reviews"
+                  )
+                }
+                className={`rounded-xl px-5 py-3 text-sm font-bold ${
+                  activeTab ===
+                  "reviews"
+                    ? "bg-amber-500 text-white"
+                    : "border border-slate-300 bg-white text-slate-700"
+                }`}
+              >
+                Comments / Reviews
+              </button>
             </div>
           </div>
 
@@ -1650,6 +1669,9 @@ export default function AdminPage() {
               </div>
             </div>
           )}
+
+          {/* COMMENTS / REVIEWS */}
+          {activeTab === "reviews" && <AdminCommentsPanel />}
         </section>
 
         {/* Quick access */}

@@ -125,7 +125,6 @@ export default async function CafeDetailPage({
         .from("menu_categories")
         .select("id, name")
         .eq("cafe_id", cafe.id)
-        .eq("is_active", true)
         .order("name", { ascending: true }),
       supabase
         .from("menu_items")
@@ -406,33 +405,33 @@ export default async function CafeDetailPage({
                       {item.category_name}
                     </p>
 
-                    <h3 className="mt-1.5 text-lg font-black text-brand-chocolate">
-                      {item.name}
-                    </h3>
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <h3 className="min-w-0 flex-1 text-lg font-black text-brand-chocolate">
+                        {item.name}
+                      </h3>
+
+                      {rating && rating.rating_count > 0 ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-extrabold text-brand-chocolate">
+                          <span aria-hidden="true" className="text-brand-yellow">
+                            ★
+                          </span>
+                          {Number(rating.average_rating).toFixed(1)}/5{" "}
+                          <span className="font-semibold text-brand-chocolate-soft">
+                            ({rating.rating_count})
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-brand-chocolate-soft/80">
+                          No ratings
+                        </span>
+                      )}
+                    </div>
 
                     {item.description && (
                       <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-brand-chocolate-soft">
                         {item.description}
                       </p>
                     )}
-
-                    <div className="mt-3">
-                      {rating && rating.rating_count > 0 ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-chocolate">
-                          <span aria-hidden="true" className="text-brand-yellow">
-                            ★
-                          </span>
-                          {Number(rating.average_rating).toFixed(1)}{" "}
-                          <span className="font-semibold text-brand-chocolate-soft">
-                            ({rating.rating_count})
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="text-xs font-medium text-brand-chocolate-soft/80">
-                          No ratings yet
-                        </span>
-                      )}
-                    </div>
 
                     <div className="mt-auto pt-4">
                       <div className="flex items-baseline gap-2">

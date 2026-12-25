@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { useCart } from "@/components/student/CartProvider";
+import GuestLoginToast from "@/components/student/GuestLoginToast";
 import { createClient } from "@/lib/supabase/client";
 
 export default function CartPage() {
   const router = useRouter();
-  const loginDialogRef = useRef<HTMLDialogElement | null>(null);
 
   const [checkingAccess, setCheckingAccess] =
     useState(true);
@@ -17,58 +17,12 @@ export default function CartPage() {
   const [checkingCheckout, setCheckingCheckout] =
     useState(false);
 
-  // Light-dismiss fallback for browsers without native <dialog closedby="any">
-  useEffect(() => {
-    const dialog = loginDialogRef.current;
-    if (!dialog) {
-      return;
-    }
+  const [showGuestToast, setShowGuestToast] =
+    useState(false);
 
-    const handleClose = () => {
-      // Reset returnValue so stale values never leak across Esc / cancel dismissals
-      dialog.returnValue = "";
-    };
-
-    dialog.addEventListener("close", handleClose);
-
-    if ("closedBy" in HTMLDialogElement.prototype) {
-      return () => {
-        dialog.removeEventListener("close", handleClose);
-      };
-    }
-
-    const isOutside = (event: PointerEvent) => {
-      const rect = dialog.getBoundingClientRect();
-      return (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      );
-    };
-
-    let pressedOutside = false;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      pressedOutside = isOutside(event);
-    };
-
-    const handlePointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event)) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    dialog.addEventListener("pointerdown", handlePointerDown);
-    dialog.addEventListener("pointerup", handlePointerUp);
-
-    return () => {
-      dialog.removeEventListener("close", handleClose);
-      dialog.removeEventListener("pointerdown", handlePointerDown);
-      dialog.removeEventListener("pointerup", handlePointerUp);
-    };
-  }, [checkingAccess]);
+  const closeGuestToast = useCallback(() => {
+    setShowGuestToast(false);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -149,7 +103,7 @@ export default function CartPage() {
       } = await supabase.auth.getUser();
 
       if (!user) {
-        loginDialogRef.current?.showModal();
+        setShowGuestToast(true);
         return;
       }
 
@@ -170,7 +124,7 @@ export default function CartPage() {
       }
 
       if (profile?.role !== "student" || profile.is_frozen === true) {
-        loginDialogRef.current?.showModal();
+        setShowGuestToast(true);
         return;
       }
 
@@ -495,73 +449,12 @@ export default function CartPage() {
         </div>
       </div>
 
-      {/* Native modal dialog shown to guests only when proceeding to checkout */}
-      <dialog
-        ref={loginDialogRef}
-        closedby="any"
-        aria-labelledby="checkout-login-title"
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl border border-brand-chocolate/15 bg-white p-0 text-brand-chocolate shadow-2xl"
-      >
-        <div className="p-7 sm:p-8">
-          <div className="flex items-start justify-between gap-4">
-            <span className="inline-flex rounded-full bg-brand-yellow/30 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-brand-chocolate">
-              Checkout requires login
-            </span>
-
-            <form method="dialog">
-              <button
-                type="submit"
-                value="close"
-                aria-label="Close login prompt"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-brand-chocolate/15 text-sm font-bold text-brand-chocolate-soft transition hover:bg-brand-cream hover:text-brand-chocolate"
-              >
-                ×
-              </button>
-            </form>
-          </div>
-
-          <h1
-            id="checkout-login-title"
-            className="mt-4 text-2xl font-black tracking-tight text-brand-chocolate"
-          >
-            You need to login first
-          </h1>
-
-          <p className="mt-2 text-sm leading-6 text-brand-chocolate-soft">
-            Your cart ({itemCount} item{itemCount !== 1 ? "s" : ""} from{" "}
-            {cafeName || "your selected cafe"}) is safely saved. Login or
-            register to continue straight to checkout.
-          </p>
-
-          <div className="mt-6 flex flex-col gap-3">
-            <Link
-              href="/login?redirect=/checkout"
-              autoFocus
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-red px-5 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-brand-red-dark"
-            >
-              Login to Checkout
-              <span aria-hidden="true">→</span>
-            </Link>
-
-            <Link
-              href="/signup?redirect=/checkout"
-              className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-brand-chocolate/20 bg-brand-cream px-5 py-3 text-sm font-extrabold text-brand-chocolate transition hover:border-brand-chocolate hover:bg-brand-cream-deep"
-            >
-              Register New Account
-            </Link>
-
-            <form method="dialog" className="mt-1">
-              <button
-                type="submit"
-                value="cancel"
-                className="w-full rounded-xl px-4 py-2 text-xs font-bold text-brand-chocolate-soft transition hover:bg-brand-cream hover:text-brand-chocolate"
-              >
-                Keep browsing my cart
-              </button>
-            </form>
-          </div>
-        </div>
-      </dialog>
+      <GuestLoginToast
+        open={showGuestToast}
+        onClose={closeGuestToast}
+        redirectTo="/checkout"
+        durationMs={2000}
+      />
     </main>
   );
 }

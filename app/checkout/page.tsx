@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { useCart } from "@/components/student/CartProvider";
+import GuestLoginToast from "@/components/student/GuestLoginToast";
 import { createClient } from "@/lib/supabase/client";
 
 type OrderType = "preorder" | "instant";
@@ -37,6 +38,9 @@ export default function CheckoutPage() {
   } = useCart();
 
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [isGuest, setIsGuest] = useState(false);
+  const [showGuestToast, setShowGuestToast] = useState(false);
+  const closeGuestToast = useCallback(() => setShowGuestToast(false), []);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -58,7 +62,8 @@ export default function CheckoutPage() {
       } = await supabase.auth.getUser();
 
       if (!user) {
-        router.push("/login?redirect=/checkout");
+        setIsGuest(true);
+        setCheckingAuth(false);
         return;
       }
 
@@ -102,7 +107,7 @@ export default function CheckoutPage() {
             Checking your account...
           </p>
         </div>
-      </main>
+    </main>
     );
   }
 
@@ -136,7 +141,7 @@ export default function CheckoutPage() {
             </Link>
           </div>
         </div>
-      </main>
+    </main>
     );
   }
 
@@ -149,6 +154,11 @@ export default function CheckoutPage() {
       setErrorMessage(
         "Your cart is empty or the selected cafe is missing."
       );
+      return;
+    }
+
+    if (isGuest) {
+      setShowGuestToast(true);
       return;
     }
 
@@ -764,6 +774,12 @@ export default function CheckoutPage() {
           </aside>
         </div>
       </div>
+      <GuestLoginToast
+        open={showGuestToast}
+        onClose={closeGuestToast}
+        redirectTo="/checkout"
+        durationMs={2000}
+      />
     </main>
   );
 }

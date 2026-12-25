@@ -8,19 +8,51 @@ type PendingRatingItem = {
   token_code: string;
   menu_item_id: string;
   food_name: string;
-  review: string | null;
   rating: number | null;
   order_created_at: string;
 };
 
+const SKIPPED_LOCAL_KEY = "diu-smart-cafe-skipped-review-orders";
 const supabase = createClient();
+
+function readLocalSkippedIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(SKIPPED_LOCAL_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === "string"))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function addLocalSkippedId(orderId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    const next = readLocalSkippedIds();
+    next.add(orderId);
+    window.localStorage.setItem(
+      SKIPPED_LOCAL_KEY,
+      JSON.stringify(Array.from(next).slice(-200))
+    );
+  } catch {
+    // Ignore restricted storage errors.
+  }
+}
 
 export default function StudentRatingGate() {
   const [checked, setChecked] = useState(false);
   const [items, setItems] = useState<PendingRatingItem[]>([]);
-  const [draftRatings, setDraftRatings] = useState<Record<string, number | null>>({});
+  const [dismissedOrderIds, setDismissedOrderIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [draftRatings, setDraftRatings] = useState<Record<string, number | null>>(
+    {}
+  );
   const [draftReviews, setDraftReviews] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -41,27 +73,28 @@ export default function StudentRatingGate() {
     );
 
     if (rpcError) {
-      setError(rpcError.message);
       setChecked(true);
       return;
     }
 
-    const nextItems = Array.isArray(data)
-      ? (data as PendingRatingItem[])
-      : [];
+    const localSkipped = readLocalSkippedIds();
+    const nextItems = (Array.isArray(data) ? (data as PendingRatingItem[]) : [])
+      .filter((item) => !localSkipped.has(item.order_id));
 
     setItems(nextItems);
     setChecked(true);
   }, []);
 
   useEffect(() => {
-    void loadPendingRatings();
+    const initial = window.setTimeout(() => {
+      void loadPendingRatings();
+    }, 0);
 
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible" && !saving) {
         void loadPendingRatings();
       }
-    }, 3000);
+    }, 5000);
 
     const visibilityHandler = () => {
       if (document.visibilityState === "visible" && !saving) {
@@ -72,95 +105,74 @@ export default function StudentRatingGate() {
     document.addEventListener("visibilitychange", visibilityHandler);
 
     return () => {
+      window.clearTimeout(initial);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", visibilityHandler);
     };
   }, [loadPendingRatings, saving]);
 
-  useEffect(() => {
-    setDraftRatings((current) => {
-      const next = { ...current };
+  const visibleItems = useMemo(
+    () => items.filter((item) => !dismissedOrderIds.has(item.order_id)),
+    [items, dismissedOrderIds]
+  );
 
-      for (const item of items) {
-        if (!(item.menu_item_id in next)) {
-          next[item.menu_item_id] = item.rating ?? null;
-        }
-      }
-
-      for (const key of Object.keys(next)) {
-        if (!items.some((item) => item.menu_item_id === key)) {
-          delete next[key];
-        }
-      }
-
-      return next;
-    });
-
-    setDraftReviews((current) => {
-      const next = { ...current };
-
-      for (const item of items) {
-        if (!(item.menu_item_id in next)) {
-          next[item.menu_item_id] = item.review ?? "";
-        }
-      }
-
-      for (const key of Object.keys(next)) {
-        if (!items.some((item) => item.menu_item_id === key)) {
-          delete next[key];
-        }
-      }
-
-      return next;
-    });
-  }, [items]);
-
-  const pendingOrder = items[0] ?? null;
+  const pendingOrder = visibleItems[0] ?? null;
 
   const pendingItemsForOrder = useMemo(() => {
-    if (!pendingOrder) {
-      return [];
-    }
-
-    return items.filter(
+    if (!pendingOrder) return [];
+    return visibleItems.filter(
       (item) => item.order_id === pendingOrder.order_id
     );
-  }, [items, pendingOrder]);
+  }, [visibleItems, pendingOrder]);
 
-  const allRated =
-    pendingItemsForOrder.length > 0 &&
-    pendingItemsForOrder.every(
-      (item) => Boolean(draftRatings[item.menu_item_id])
-    );
+  const hasAnyRating = pendingItemsForOrder.some((item) =>
+    Boolean(draftRatings[item.menu_item_id] ?? item.rating)
+  );
+
+  async function handleSkip() {
+    if (!pendingOrder) return;
+    const orderId = pendingOrder.order_id;
+
+    // Close immediately so navigation or future orders are never blocked.
+    addLocalSkippedId(orderId);
+    setDismissedOrderIds((current) => {
+      const next = new Set(current);
+      next.add(orderId);
+      return next;
+    });
+    setItems((current) => current.filter((item) => item.order_id !== orderId));
+    setError("");
+    setMessage("");
+
+    // Persist skip on server when Phase 36 RPC is active (best-effort, non-blocking).
+    try {
+      await supabase.rpc("skip_order_review", { p_order_id: orderId });
+    } catch {
+      // Local dismissal already keeps UX unblocked.
+    }
+  }
 
   async function submitRatings() {
-    if (!allRated || saving) {
-      return;
-    }
+    if (!hasAnyRating || saving || !pendingOrder) return;
 
     setSaving(true);
     setError("");
     setMessage("");
 
-    for (const item of pendingItemsForOrder) {
-      const rating = draftRatings[item.menu_item_id];
+    const ratedItems = pendingItemsForOrder.filter((item) =>
+      Boolean(draftRatings[item.menu_item_id] ?? item.rating)
+    );
 
-      if (!rating) {
-        setError(`Please rate ${item.food_name} before continuing.`);
-        setSaving(false);
-        return;
-      }
+    for (const item of ratedItems) {
+      const rating = draftRatings[item.menu_item_id] ?? item.rating;
+      if (!rating) continue;
 
-      const { error: rpcError } = await supabase.rpc(
-        "submit_food_rating",
-        {
-          p_order_id: item.order_id,
-          p_menu_item_id: item.menu_item_id,
-          p_rating: rating,
-          p_review:
-            draftReviews[item.menu_item_id]?.trim() || null,
-        }
-      );
+      const { error: rpcError } = await supabase.rpc("submit_food_rating", {
+        p_order_id: item.order_id,
+        p_menu_item_id: item.menu_item_id,
+        p_rating: rating,
+        p_review: draftReviews[item.menu_item_id]?.trim() || null,
+      });
 
       if (rpcError) {
         setError(rpcError.message);
@@ -169,66 +181,98 @@ export default function StudentRatingGate() {
       }
     }
 
-    setMessage("Thank you. Your rating has been submitted.");
+    // Also mark unrated remaining items of this order as skipped so it won't re-prompt.
+    if (ratedItems.length < pendingItemsForOrder.length) {
+      addLocalSkippedId(pendingOrder.order_id);
+      try {
+        await supabase.rpc("skip_order_review", {
+          p_order_id: pendingOrder.order_id,
+        });
+      } catch {
+        // Non-blocking
+      }
+    }
 
-    await loadPendingRatings();
+    setMessage("Thank you! Your optional review has been saved.");
+    setDismissedOrderIds((current) => {
+      const next = new Set(current);
+      next.add(pendingOrder.order_id);
+      return next;
+    });
+    setItems((current) =>
+      current.filter((item) => item.order_id !== pendingOrder.order_id)
+    );
     setSaving(false);
   }
 
-  if (!checked || items.length === 0) {
+  if (!checked || !pendingOrder || pendingItemsForOrder.length === 0) {
     return null;
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 px-4 py-6 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 px-4 py-6 backdrop-blur-sm">
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="mandatory-rating-title"
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-amber-200 bg-white shadow-2xl"
+        aria-labelledby="optional-rating-title"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-amber-200 bg-white shadow-2xl"
       >
         <div className="border-b border-amber-100 bg-amber-50 px-6 py-5 sm:px-7">
-          <p className="text-sm font-black uppercase tracking-wider text-amber-700">
-            Rating Required
-          </p>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-amber-700">
+                Optional Food Review
+              </p>
 
-          <h2
-            id="mandatory-rating-title"
-            className="mt-2 text-2xl font-black text-slate-950 sm:text-3xl"
-          >
-            আপনার collected food-এর rating দিন
-          </h2>
+              <h2
+                id="optional-rating-title"
+                className="mt-1.5 text-xl font-black text-slate-950 sm:text-2xl"
+              >
+                How was your collected order?
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSkip}
+              aria-label="Close review prompt"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-white text-lg font-bold text-slate-600 transition hover:bg-amber-100 hover:text-slate-950"
+            >
+              ×
+            </button>
+          </div>
 
           <p className="mt-2 text-sm leading-6 text-amber-900">
-            এই order-এর প্রতিটি food item-এর rating submit না করা পর্যন্ত student
-            section-এ এগোনো যাবে না। Review চাইলে দিতে পারেন, কিন্তু rating দেওয়া
-            বাধ্যতামূলক।
+            Rate any item from 1–5 stars or skip anytime. Written comments are
+            optional and visible only to Admin.
           </p>
 
-          <p className="mt-3 text-sm font-bold text-slate-700">
-            Order Token: {pendingOrder?.token_code}
+          <p className="mt-2 text-xs font-bold text-slate-700">
+            Order Token: {pendingOrder.token_code}
           </p>
         </div>
 
-        <div className="overflow-y-auto px-6 py-6 sm:px-7">
-          <div className="space-y-5">
+        <div className="overflow-y-auto px-6 py-5 sm:px-7">
+          <div className="space-y-4">
             {pendingItemsForOrder.map((item) => {
-              const selectedRating = draftRatings[item.menu_item_id];
+              const selectedRating =
+                draftRatings[item.menu_item_id] ?? item.rating ?? null;
 
               return (
                 <div
                   key={item.menu_item_id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5"
+                  className="rounded-2xl border border-slate-200 bg-white p-4"
                 >
-                  <h3 className="font-black text-slate-950">
-                    {item.food_name}
-                  </h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-black text-slate-950">
+                      {item.food_name}
+                    </h3>
+                    <span className="text-xs font-semibold text-slate-500">
+                      {selectedRating ? `${selectedRating}/5` : "Optional"}
+                    </span>
+                  </div>
 
-                  <p className="mt-1 text-xs font-semibold text-slate-400">
-                    Rating: {selectedRating ? `${selectedRating}/5` : "Required"}
-                  </p>
-
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {[1, 2, 3, 4, 5].map((value) => (
                       <button
                         key={value}
@@ -239,12 +283,14 @@ export default function StudentRatingGate() {
                             [item.menu_item_id]: value,
                           }))
                         }
-                        className={`h-11 w-11 rounded-xl text-xl font-black transition ${
-                          selectedRating === value
+                        className={`h-10 w-10 rounded-xl text-lg font-black transition ${
+                          selectedRating !== null &&
+                          selectedRating !== undefined &&
+                          value <= selectedRating
                             ? "bg-amber-500 text-white"
-                            : "border border-slate-300 bg-white text-slate-500 hover:bg-amber-50"
+                            : "border border-slate-300 bg-white text-slate-400 hover:bg-amber-50 hover:text-amber-500"
                         }`}
-                        aria-label={`${value} out of 5`}
+                        aria-label={`Rate ${item.food_name} ${value} out of 5`}
                       >
                         ★
                       </button>
@@ -259,10 +305,10 @@ export default function StudentRatingGate() {
                         [item.menu_item_id]: event.target.value,
                       }))
                     }
-                    rows={3}
-                    maxLength={500}
-                    placeholder="Optional review"
-                    className="mt-4 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-100"
+                    rows={2}
+                    maxLength={1000}
+                    placeholder="Optional private comment (visible to Admin only)"
+                    className="mt-3 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-100"
                   />
                 </div>
               );
@@ -270,29 +316,43 @@ export default function StudentRatingGate() {
           </div>
 
           {error && (
-            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-700">
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700"
+            >
               {error}
             </div>
           )}
 
           {message && (
-            <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-700">
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-700">
               {message}
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={submitRatings}
-            disabled={!allRated || saving}
-            className="mt-6 w-full rounded-xl bg-amber-500 px-5 py-3.5 text-sm font-black text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving
-              ? "Submitting ratings..."
-              : allRated
-                ? "Submit Rating & Continue"
-                : "Rate every food item to continue"}
-          </button>
+          <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row">
+            <button
+              type="button"
+              onClick={handleSkip}
+              disabled={saving}
+              className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
+            >
+              Skip
+            </button>
+
+            <button
+              type="button"
+              onClick={submitRatings}
+              disabled={!hasAnyRating || saving}
+              className="flex-1 rounded-xl bg-amber-500 px-5 py-3 text-sm font-black text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving
+                ? "Submitting..."
+                : hasAnyRating
+                  ? "Submit Review"
+                  : "Select stars or click Skip"}
+            </button>
+          </div>
         </div>
       </div>
     </div>
