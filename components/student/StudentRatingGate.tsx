@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { formatPublicDisplayToken } from "@/lib/display-token";
 
 type PendingRatingItem = {
   order_id: string;
@@ -248,7 +249,7 @@ export default function StudentRatingGate() {
           </p>
 
           <p className="mt-2 text-xs font-bold text-slate-700">
-            Order Token: {pendingOrder.token_code}
+            Order Token: {formatPublicDisplayToken(pendingOrder)}
           </p>
         </div>
 

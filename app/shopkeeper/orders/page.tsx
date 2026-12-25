@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 import {
   type CafePrintInfo,
   type ShopkeeperQueueOrder,
@@ -18,7 +17,35 @@ import PrintOrderModal, {
 } from "@/components/shopkeeper/PrintOrderModal";
 import { shopkeeperVoiceQueue } from "@/components/shopkeeper/VoiceAnnouncer";
 
-const supabase = createClient();
+const BILL_SLIP_ACK_KEY_PREFIX = "diu-smart-cafe-bill-slip-ack:";
+
+function readAckBillSlipIds(cafeId: string): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(
+      `${BILL_SLIP_ACK_KEY_PREFIX}${cafeId || "default"}`
+    );
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === "string"))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeAckBillSlipIds(cafeId: string, ids: Set<string>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${BILL_SLIP_ACK_KEY_PREFIX}${cafeId || "default"}`,
+      JSON.stringify(Array.from(ids).slice(-500))
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function formatTime(seconds: number) {
   const safe = Math.max(seconds, 0);
@@ -27,15 +54,18 @@ function formatTime(seconds: number) {
   return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function formatPaymentStatus(status?: string | null) {
-  if (!status) return "Not available";
-  if (status === "paid") return "Paid";
-  if (status === "submitted") return "Submitted (Pending Verification)";
-  if (status === "refund_pending") return "Refund Pending";
-  if (status === "refunded") return "Refunded";
-  if (status === "unpaid") return "Unpaid";
-  if (status === "failed") return "Failed / Rejected";
-  return status;
+function isOrderEligibleForAutoBillSlip(order: ShopkeeperQueueOrder): boolean {
+  const totalPaid =
+    order.total_paid !== undefined
+      ? Number(order.total_paid)
+      : Number(order.advance_paid ?? 0);
+  return (
+    order.status === "ready" &&
+    Boolean(order.bill_slip_ready_at) &&
+    Number(order.total_amount) > 0 &&
+    Number(order.remaining_due) <= 0.01 &&
+    totalPaid >= Number(order.total_amount) - 0.01
+  );
 }
 
 export default function ShopkeeperOrdersPage() {
@@ -46,7 +76,6 @@ export default function ShopkeeperOrdersPage() {
     phone_number: null,
   });
   const [orders, setOrders] = useState<ShopkeeperQueueOrder[]>([]);
-  const [pendingVerificationCount, setPendingVerificationCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -54,8 +83,10 @@ export default function ShopkeeperOrdersPage() {
   const [now, setNow] = useState(() => Date.now());
   const [voiceMuted, setVoiceMuted] = useState(false);
 
-  const [paymentMethod, setPaymentMethod] = useState<Record<string, string>>({});
-  const [transactionId, setTransactionId] = useState<Record<string, string>>({});
+  const [cancelReason, setCancelReason] = useState<Record<string, string>>({});
+  const [rejectRemainingReason, setRejectRemainingReason] = useState<
+    Record<string, string>
+  >({});
   const [workingId, setWorkingId] = useState<string | null>(null);
 
   const [printOrder, setPrintOrder] = useState<ShopkeeperQueueOrder | null>(null);
@@ -63,59 +94,138 @@ export default function ShopkeeperOrdersPage() {
   const [printOpen, setPrintOpen] = useState(false);
 
   const initialLoadRef = useRef(true);
+  const ackBillSlipIdsRef = useRef<Set<string>>(new Set());
+  const ackLoadedForCafeRef = useRef<string | null>(null);
+  const billSlipQueueRef = useRef<ShopkeeperQueueOrder[]>([]);
+  const printOpenRef = useRef(false);
+  const activeAutoBillOrderIdRef = useRef<string | null>(null);
+  const cafeIdRef = useRef<string>("");
 
-  const loadOrders = useCallback(async (showLoading = false) => {
-    if (showLoading) {
-      setLoading(true);
-    }
+  useEffect(() => {
+    printOpenRef.current = printOpen;
+  }, [printOpen]);
 
-    try {
-      const response = await fetch("/api/shopkeeper/orders", {
-        method: "GET",
-        cache: "no-store",
-      });
-      const json = await response.json().catch(() => null);
+  useEffect(() => {
+    cafeIdRef.current = cafe.id;
+  }, [cafe.id]);
 
-      if (!response.ok) {
-        setError(json?.error || "Unable to load shopkeeper orders.");
-        return;
-      }
-
-      if (json?.cafe) {
-        setCafe(json.cafe as CafePrintInfo);
-      }
-
-      const incoming = sortOrdersBySchedule(
-        (Array.isArray(json?.orders) ? json.orders : []) as ShopkeeperQueueOrder[]
-      );
-
-      // Voice deduplication: never replay already-ready orders on initial page load/refresh
-      const readyIds = incoming
-        .filter((o) => o.status === "ready")
-        .map((o) => o.order_id);
-
-      if (initialLoadRef.current) {
-        shopkeeperVoiceQueue.markSeenSilent(readyIds);
-        initialLoadRef.current = false;
-      }
-
-      setOrders(incoming);
-      setPendingVerificationCount(
-        Array.isArray(json?.pendingVerifications)
-          ? json.pendingVerifications.length
-          : 0
-      );
-      setError("");
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to load orders."
-      );
-    } finally {
-      if (showLoading) {
-        setLoading(false);
-      }
+  const openNextQueuedBillSlip = useCallback(() => {
+    if (printOpenRef.current) return;
+    while (billSlipQueueRef.current.length > 0) {
+      const next = billSlipQueueRef.current.shift();
+      if (!next) continue;
+      if (ackBillSlipIdsRef.current.has(next.order_id)) continue;
+      activeAutoBillOrderIdRef.current = next.order_id;
+      setPrintOrder(next);
+      setPrintMode("receipt");
+      setPrintOpen(true);
+      return;
     }
   }, []);
+
+  const syncAutoBillSlipQueue = useCallback(
+    (incoming: ShopkeeperQueueOrder[], resolvedCafeId: string) => {
+      if (ackLoadedForCafeRef.current !== resolvedCafeId) {
+        ackBillSlipIdsRef.current = readAckBillSlipIds(resolvedCafeId);
+        ackLoadedForCafeRef.current = resolvedCafeId;
+      }
+
+      const eligible = incoming.filter(
+        (o) =>
+          isOrderEligibleForAutoBillSlip(o) &&
+          !ackBillSlipIdsRef.current.has(o.order_id)
+      );
+
+      const eligibleIds = new Set(eligible.map((o) => o.order_id));
+
+      // Keep queue fresh with latest data for every unacknowledged eligible order
+      billSlipQueueRef.current = billSlipQueueRef.current
+        .filter((q) => eligibleIds.has(q.order_id))
+        .map((q) => eligible.find((o) => o.order_id === q.order_id) ?? q);
+
+      const queuedIds = new Set(billSlipQueueRef.current.map((q) => q.order_id));
+      for (const order of eligible) {
+        if (
+          order.order_id !== activeAutoBillOrderIdRef.current &&
+          !queuedIds.has(order.order_id)
+        ) {
+          billSlipQueueRef.current.push(order);
+          queuedIds.add(order.order_id);
+        }
+      }
+
+      openNextQueuedBillSlip();
+    },
+    [openNextQueuedBillSlip]
+  );
+
+  const handleClosePrintModal = useCallback(() => {
+    const autoOrderId = activeAutoBillOrderIdRef.current;
+    if (autoOrderId) {
+      ackBillSlipIdsRef.current.add(autoOrderId);
+      writeAckBillSlipIds(cafeIdRef.current, ackBillSlipIdsRef.current);
+      activeAutoBillOrderIdRef.current = null;
+    }
+    printOpenRef.current = false;
+    setPrintOpen(false);
+    window.setTimeout(() => {
+      openNextQueuedBillSlip();
+    }, 80);
+  }, [openNextQueuedBillSlip]);
+
+  const loadOrders = useCallback(
+    async (showLoading = false) => {
+      if (showLoading) {
+        setLoading(true);
+      }
+
+      try {
+        const response = await fetch("/api/shopkeeper/orders", {
+          method: "GET",
+          cache: "no-store",
+        });
+        const json = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          setError(json?.error || "Unable to load shopkeeper orders.");
+          return;
+        }
+
+        const resolvedCafeId = (json?.cafe as CafePrintInfo | undefined)?.id ?? cafeIdRef.current;
+        if (json?.cafe) {
+          setCafe(json.cafe as CafePrintInfo);
+        }
+
+        const incoming = sortOrdersBySchedule(
+          (Array.isArray(json?.orders) ? json.orders : []) as ShopkeeperQueueOrder[]
+        );
+
+        const isInitial = initialLoadRef.current;
+
+        // Voice deduplication: never replay already-ready orders on initial load/refresh.
+        if (isInitial) {
+          const readyIds = incoming
+            .filter((o) => o.status === "ready")
+            .map((o) => o.order_id);
+          shopkeeperVoiceQueue.markSeenSilent(readyIds);
+          initialLoadRef.current = false;
+        }
+
+        setOrders(incoming);
+        syncAutoBillSlipQueue(incoming, resolvedCafeId);
+        setError("");
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Unable to load orders."
+        );
+      } finally {
+        if (showLoading) {
+          setLoading(false);
+        }
+      }
+    },
+    [syncAutoBillSlipQueue]
+  );
 
   useEffect(() => {
     const startTimer = window.setTimeout(() => {
@@ -135,10 +245,7 @@ export default function ShopkeeperOrdersPage() {
     };
 
     document.addEventListener("visibilitychange", visibilityHandler);
-
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
 
     return () => {
       window.clearTimeout(startTimer);
@@ -156,93 +263,214 @@ export default function ShopkeeperOrdersPage() {
       const displayToken = getDisplayToken(order).toLowerCase();
       return (
         displayToken.includes(query) ||
-        order.token_code?.toLowerCase().includes(query) ||
         order.order_id?.toLowerCase().includes(query) ||
         order.advance_transaction_id?.toLowerCase().includes(query) ||
+        order.remaining_transaction_id?.toLowerCase().includes(query) ||
         order.student_name?.toLowerCase().includes(query) ||
         order.customer_name?.toLowerCase().includes(query) ||
         order.student_phone?.toLowerCase().includes(query) ||
         order.customer_phone?.toLowerCase().includes(query) ||
-        order.remaining_transaction_id?.toLowerCase().includes(query) ||
         order.items.some((i) => i.name.toLowerCase().includes(query))
       );
     });
   }, [orders, search]);
 
-  function isInstantOrCounter(order: ShopkeeperQueueOrder) {
-    const info = getOrderChannelInfo(order);
-    return info.channel === "instant" || info.channel === "counter";
-  }
-
   function cancellationSeconds(order: ShopkeeperQueueOrder) {
-    if (isInstantOrCounter(order) || order.status === "cancelled") return 0;
+    if (order.status !== "payment_pending") return 0;
     if (!order.cancellation_deadline_at) return 0;
     const deadline = new Date(order.cancellation_deadline_at).getTime();
     return Math.max(Math.ceil((deadline - now) / 1000), 0);
   }
 
-  function canPrepare(order: ShopkeeperQueueOrder) {
-    if (order.status !== "confirmed") return false;
-    if (isInstantOrCounter(order)) return true;
-    return Boolean(
-      order.cancellation_deadline_at && cancellationSeconds(order) === 0
-    );
+  async function postOrderAction(body: Record<string, unknown>) {
+    const response = await fetch("/api/shopkeeper/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(json?.error || "Unable to update order.");
+    }
+    return json;
   }
 
-  async function startPreparing(order: ShopkeeperQueueOrder) {
-    if (!canPrepare(order)) {
-      setError("This order is not eligible to start preparing yet.");
+  async function handleStartPreparing(order: ShopkeeperQueueOrder) {
+    const token = getDisplayToken(order);
+    const isPendingAdvance = order.status === "payment_pending";
+    const confirmText = isPendingAdvance
+      ? `Confirm that ৳${Number(order.advance_amount_submitted ?? order.total_amount).toFixed(2)} (${formatPaymentMethodLabel(order.advance_payment_method)}, TrxID: ${order.advance_transaction_id || "N/A"}) arrived in your phone and START PREPARING Token ${token}?`
+      : `Start preparing Token ${token}?`;
+
+    if (!window.confirm(confirmText)) return;
+
+    setWorkingId(order.order_id);
+    setError("");
+    setMessage("");
+
+    try {
+      await postOrderAction({ action: "prepare", orderId: order.order_id });
+      setMessage(
+        isPendingAdvance
+          ? `Token ${token} advance confirmed PAID and order is now PREPARING.`
+          : `Token ${token} is now PREPARING.`
+      );
+      await loadOrders(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to start preparing.");
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function handleCancelPending(order: ShopkeeperQueueOrder) {
+    const token = getDisplayToken(order);
+    const reason =
+      cancelReason[order.order_id]?.trim() || "Wrong Transaction ID";
+
+    if (
+      !window.confirm(
+        `Cancel pending Pre-order Token ${token}? Reason: "${reason}". The submitted TrxID will NOT be marked paid.`
+      )
+    ) {
       return;
     }
 
-    const token = getDisplayToken(order);
-    const confirmed = window.confirm(
-      `Start preparing Token ${token}?`
-    );
-    if (!confirmed) return;
-
     setWorkingId(order.order_id);
     setError("");
     setMessage("");
 
-    const { error: rpcError } = await supabase.rpc("prepare_instant_order", {
-      p_order_id: order.order_id,
-    });
-
-    if (rpcError) {
-      setError(rpcError.message);
-    } else {
-      setMessage(`Token ${token} is now preparing.`);
+    try {
+      await postOrderAction({
+        action: "cancel_pending",
+        orderId: order.order_id,
+        reason,
+      });
+      setMessage(
+        `Token ${token} cancelled. Reason: "${reason}". Student has been notified.`
+      );
+      setCancelReason((prev) => {
+        const next = { ...prev };
+        delete next[order.order_id];
+        return next;
+      });
       await loadOrders(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to cancel order.");
+    } finally {
+      setWorkingId(null);
     }
-
-    setWorkingId(null);
   }
 
-  async function markReady(order: ShopkeeperQueueOrder) {
+  async function handleMarkReady(order: ShopkeeperQueueOrder) {
     const token = getDisplayToken(order);
     setWorkingId(order.order_id);
     setError("");
     setMessage("");
 
-    const { error: rpcError } = await supabase.rpc(
-      "update_shopkeeper_order_status",
-      {
-        p_order_id: order.order_id,
-        p_new_status: "ready",
-      }
-    );
-
-    if (rpcError) {
-      setError(rpcError.message);
-    } else {
-      // Announce ONCE on Shopkeeper computer ONLY via queued SpeechSynthesis
+    try {
+      await postOrderAction({ action: "ready", orderId: order.order_id });
+      // Calls UNMODIFIED VoiceAnnouncer.ts with the PUBLIC Display Token ONLY.
       shopkeeperVoiceQueue.announceTokenReady(order.order_id, token);
-      setMessage(`Token ${token} marked ready.`);
+      setMessage(`Token ${token} marked READY and announced.`);
       await loadOrders(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to mark order ready.");
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function handleConfirmRemaining(order: ShopkeeperQueueOrder) {
+    const token = getDisplayToken(order);
+    if (
+      !window.confirm(
+        `Confirm that remaining ৳${Number(order.remaining_due).toFixed(2)} (${formatPaymentMethodLabel(order.remaining_payment_method)}, TrxID: ${order.remaining_transaction_id || "N/A"}) arrived in your phone for Token ${token}?`
+      )
+    ) {
+      return;
     }
 
-    setWorkingId(null);
+    setWorkingId(order.order_id);
+    setError("");
+    setMessage("");
+
+    try {
+      await postOrderAction({
+        action: "confirm_remaining",
+        orderId: order.order_id,
+      });
+      setMessage(
+        `Token ${token} remaining payment confirmed PAID. Order is now FULLY PAID.`
+      );
+      await loadOrders(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to confirm remaining payment."
+      );
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function handleRejectRemaining(order: ShopkeeperQueueOrder) {
+    const token = getDisplayToken(order);
+    const reason =
+      rejectRemainingReason[order.order_id]?.trim() || "Wrong Transaction ID";
+
+    if (
+      !window.confirm(
+        `Reject remaining payment submission for Token ${token}? Reason: "${reason}". The balance due will remain ৳${Number(order.remaining_due).toFixed(2)}.`
+      )
+    ) {
+      return;
+    }
+
+    setWorkingId(order.order_id);
+    setError("");
+    setMessage("");
+
+    try {
+      await postOrderAction({
+        action: "reject_remaining",
+        orderId: order.order_id,
+        reason,
+      });
+      setMessage(
+        `Token ${token} remaining payment rejected (${reason}). Remaining due unchanged.`
+      );
+      setRejectRemainingReason((prev) => {
+        const next = { ...prev };
+        delete next[order.order_id];
+        return next;
+      });
+      await loadOrders(false);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to reject remaining payment."
+      );
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function handleCollectOrder(order: ShopkeeperQueueOrder) {
+    const token = getDisplayToken(order);
+    if (!window.confirm(`Mark Token ${token} as COLLECTED?`)) return;
+
+    setWorkingId(order.order_id);
+    setError("");
+    setMessage("");
+
+    try {
+      await postOrderAction({ action: "collect", orderId: order.order_id });
+      setMessage(`Token ${token} marked as COLLECTED.`);
+      await loadOrders(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to collect order.");
+    } finally {
+      setWorkingId(null);
+    }
   }
 
   function handleReannounce(order: ShopkeeperQueueOrder) {
@@ -269,120 +497,47 @@ export default function ShopkeeperOrdersPage() {
     });
   }
 
-  async function payRemaining(order: ShopkeeperQueueOrder) {
-    const method = paymentMethod[order.order_id];
-    const txId = transactionId[order.order_id]?.trim() || null;
-
-    if (!method) {
-      setError("Please select a remaining payment method.");
-      return;
-    }
-
-    if ((method === "bkash" || method === "nagad") && !txId) {
-      setError("Transaction ID is required for bKash or Nagad.");
-      return;
-    }
-
-    const token = getDisplayToken(order);
-    const confirmed = window.confirm(
-      `Record ৳${Number(order.remaining_due).toFixed(2)} remaining payment for Token ${token}?`
-    );
-    if (!confirmed) return;
-
-    setWorkingId(order.order_id);
-    setError("");
-    setMessage("");
-
-    const { error: rpcError } = await supabase.rpc(
-      "mark_remaining_payment_paid",
-      {
-        p_order_id: order.order_id,
-        p_payment_method: method,
-        p_transaction_id: txId,
-      }
-    );
-
-    if (rpcError) {
-      setError(rpcError.message);
-    } else {
-      setMessage(`Token ${token} remaining payment recorded.`);
-      setPaymentMethod((prev) => ({ ...prev, [order.order_id]: "" }));
-      setTransactionId((prev) => ({ ...prev, [order.order_id]: "" }));
-      await loadOrders(false);
-    }
-
-    setWorkingId(null);
-  }
-
-  async function collectOrder(order: ShopkeeperQueueOrder) {
-    const token = getDisplayToken(order);
-    const confirmed = window.confirm(
-      `Mark Token ${token} as collected?`
-    );
-    if (!confirmed) return;
-
-    setWorkingId(order.order_id);
-    setError("");
-    setMessage("");
-
-    const { error: rpcError } = await supabase.rpc("collect_order", {
-      p_order_id: order.order_id,
-    });
-
-    if (rpcError) {
-      setError(rpcError.message);
-    } else {
-      setMessage(`Token ${token} collected.`);
-      await loadOrders(false);
-    }
-
-    setWorkingId(null);
-  }
-
+  const awaitingAdvanceCount = orders.filter(
+    (o) => o.status === "payment_pending"
+  ).length;
   const confirmedCount = orders.filter((o) => o.status === "confirmed").length;
   const preparingCount = orders.filter((o) => o.status === "preparing").length;
   const readyCount = orders.filter((o) => o.status === "ready").length;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900">
+    <main className="min-h-screen bg-[#FFF8ED] px-4 py-8 text-[#3A1F16] sm:px-5 sm:py-10">
       <div className="mx-auto max-w-6xl">
         {/* Header */}
         <div className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wider text-emerald-600">
-              SHOPKEEPER · {cafe.name}
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#B93622]">
+              SHOPKEEPER &middot; {cafe.name}
             </p>
-            <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950">
-              Order Queue & Scheduling
+            <h1 className="mt-2 text-3xl font-black tracking-tight text-[#3A1F16]">
+              Order Queue &amp; Scheduling
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Fixed pickup commitments are prioritized first, followed by
-              flexible orders in their assigned feasible slots.
+            <p className="mt-2 text-sm text-[#6B4232]">
+              Check submitted TrxIDs on your phone, tap Start Preparing to
+              confirm advance payments, and confirm remaining bKash receipts
+              directly on Ready orders.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Link
               href="/shopkeeper/counter"
-              className="rounded-xl bg-purple-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-purple-800"
+              className="rounded-xl bg-[#B93622] px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#9F1D20]"
             >
               + Take New Order
-            </Link>
-
-            <Link
-              href="/shopkeeper/payments"
-              className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-800 transition hover:bg-blue-100"
-            >
-              Verify Payments ({pendingVerificationCount})
             </Link>
 
             <button
               type="button"
               onClick={toggleVoiceMute}
-              className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${
+              className={`rounded-xl border px-4 py-2.5 text-sm font-bold transition ${
                 voiceMuted
-                  ? "border-red-300 bg-red-50 text-red-700"
-                  : "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  ? "border-red-300 bg-red-50 text-[#9F1D20]"
+                  : "border-[#F4B41A] bg-[#FFF3DC] text-[#3A1F16]"
               }`}
             >
               {voiceMuted ? "Voice Muted" : "Voice On"}
@@ -390,85 +545,95 @@ export default function ShopkeeperOrdersPage() {
 
             <button
               type="button"
-              onClick={() => loadOrders(true)}
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              onClick={() => void loadOrders(true)}
+              className="rounded-xl border border-[#E7D4BA] bg-white px-4 py-2.5 text-sm font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
             >
               Refresh
             </button>
 
             <Link
               href="/shopkeeper/orders/history"
-              className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-xl border border-[#E7D4BA] bg-white px-4 py-2.5 text-sm font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
             >
               History
             </Link>
 
             <Link
+              href="/shopkeeper/payments"
+              className="rounded-xl border border-[#E7D4BA] bg-white px-4 py-2.5 text-sm font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
+            >
+              Refunds
+            </Link>
+
+            <Link
               href="/shopkeeper"
-              className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+              className="rounded-xl bg-[#3A1F16] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#6B4232]"
             >
               Dashboard
             </Link>
           </div>
         </div>
 
-        {/* Stats */}
-        <section className="mb-6 grid gap-4 sm:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Confirmed</p>
-            <p className="mt-2 text-3xl font-black text-blue-600">
+        {/* Queue Counts */}
+        <section className="mb-6 grid gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-[#F4B41A]/70 bg-[#FFF3DC] p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6B4232]">
+              Awaiting Advance
+            </p>
+            <p className="mt-2 text-3xl font-black text-[#B93622]">
+              {awaitingAdvanceCount}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#F0DEC5] bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6B4232]">
+              Confirmed
+            </p>
+            <p className="mt-2 text-3xl font-black text-[#3A1F16]">
               {confirmedCount}
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Preparing</p>
-            <p className="mt-2 text-3xl font-black text-indigo-600">
+          <div className="rounded-2xl border border-[#F0DEC5] bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6B4232]">
+              Preparing
+            </p>
+            <p className="mt-2 text-3xl font-black text-[#9F1D20]">
               {preparingCount}
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Ready</p>
-            <p className="mt-2 text-3xl font-black text-emerald-600">
+          <div className="rounded-2xl border border-[#F0DEC5] bg-white p-5 shadow-sm">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#6B4232]">
+              Ready
+            </p>
+            <p className="mt-2 text-3xl font-black text-emerald-700">
               {readyCount}
             </p>
           </div>
-          <Link
-            href="/shopkeeper/payments"
-            className="rounded-2xl border border-blue-200 bg-blue-50 p-5 shadow-sm transition hover:border-blue-400"
-          >
-            <p className="text-sm font-semibold text-blue-700">
-              Pending Verification
-            </p>
-            <p className="mt-2 text-3xl font-black text-blue-900">
-              {pendingVerificationCount}
-            </p>
-          </Link>
         </section>
 
         {/* Search */}
-        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="mb-6 rounded-2xl border border-[#F0DEC5] bg-white p-5 shadow-sm">
           <div className="flex flex-col gap-3 md:flex-row md:items-end">
             <div className="w-full">
               <label
                 htmlFor="orderSearch"
-                className="mb-2 block text-sm font-bold text-slate-700"
+                className="mb-2 block text-sm font-bold text-[#3A1F16]"
               >
-                Search Order / Customer / Item
+                Search Order / Customer / Item / TrxID
               </label>
               <input
                 id="orderSearch"
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Token, food name, customer name, phone or TrxID"
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-500"
+                placeholder="Display token, food name, student name, phone, or TrxID"
+                className="w-full rounded-xl border border-[#E7D4BA] bg-[#FFFBF6] px-4 py-3 text-sm outline-none focus:border-[#B93622]"
               />
             </div>
             {search.trim() && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-xl border border-[#E7D4BA] bg-white px-4 py-3 text-sm font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
               >
                 Clear
               </button>
@@ -477,27 +642,29 @@ export default function ShopkeeperOrdersPage() {
         </section>
 
         {message && (
-          <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+          <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
             {message}
           </div>
         )}
 
         {error && (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="mb-6 rounded-2xl border border-[#C8282B]/30 bg-red-50 p-4 text-sm font-semibold text-[#9F1D20]">
             {error}
           </div>
         )}
 
         {loading ? (
-          <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
+          <div className="rounded-3xl border border-[#F0DEC5] bg-white p-10 text-center text-sm font-bold text-[#6B4232] shadow-sm">
             Loading orders...
           </div>
         ) : filteredOrders.length === 0 ? (
-          <div className="rounded-2xl bg-white p-10 text-center shadow-sm">
-            <h2 className="text-xl font-bold">No active orders in queue</h2>
-            <p className="mt-2 text-sm text-slate-500">
-              Confirmed, preparing, and ready orders will appear here ordered by
-              pickup commitment and feasible kitchen slot.
+          <div className="rounded-3xl border border-[#F0DEC5] bg-white p-10 text-center shadow-sm">
+            <h2 className="text-xl font-black text-[#3A1F16]">
+              No active orders in queue
+            </h2>
+            <p className="mt-2 text-sm text-[#6B4232]">
+              Pending Pre-orders, confirmed, preparing, and ready orders will
+              appear here automatically.
             </p>
           </div>
         ) : (
@@ -505,6 +672,10 @@ export default function ShopkeeperOrdersPage() {
             {filteredOrders.map((order) => {
               const token = getDisplayToken(order);
               const channelInfo = getOrderChannelInfo(order);
+              const isPendingAdvance = order.status === "payment_pending";
+              const isRemainingSubmitted =
+                order.status === "ready" &&
+                order.remaining_payment_status === "submitted";
               const isFixed =
                 order.pickup_mode === "fixed" && Boolean(order.pickup_at);
               const nextDayPreorder = isNextDayOrFuturePickup(
@@ -512,26 +683,38 @@ export default function ShopkeeperOrdersPage() {
                 order.created_at,
                 order.pickup_at
               );
-              const instantLike = isInstantOrCounter(order);
-              const remainingSeconds = cancellationSeconds(order);
-              const preparationAllowed = canPrepare(order);
+              const totalPaid =
+                order.total_paid !== undefined
+                  ? Number(order.total_paid)
+                  : Number(order.advance_paid ?? 0);
+              const remainingDue = Math.max(Number(order.remaining_due ?? 0), 0);
+              const isFullyPaid =
+                Number(order.total_amount) > 0 && remainingDue <= 0.01;
+              const cancelSecs = cancellationSeconds(order);
+              const busy = workingId === order.order_id;
               const customerDisplay =
                 order.student_name ||
                 order.customer_name ||
                 (order.order_source === "shopkeeper_counter"
                   ? "Walk-in Customer"
-                  : "Not available");
+                  : "Student");
               const phoneDisplay =
-                order.student_phone || order.customer_phone || "Not available";
+                order.student_phone || order.customer_phone || "—";
 
               return (
                 <article
                   key={order.order_id}
-                  className={`rounded-2xl border bg-white p-6 shadow-sm ${
-                    isFixed ? "border-amber-300" : "border-slate-200"
+                  className={`rounded-3xl border-2 bg-white p-5 shadow-sm sm:p-6 ${
+                    isPendingAdvance
+                      ? "border-[#F4B41A]"
+                      : isRemainingSubmitted
+                        ? "border-[#B93622]"
+                        : isFixed
+                          ? "border-[#F4B41A]/70"
+                          : "border-[#F0DEC5]"
                   }`}
                 >
-                  {/* Top Badges & Print Buttons */}
+                  {/* Top Badges & Slip Buttons */}
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -540,25 +723,33 @@ export default function ShopkeeperOrdersPage() {
                         {channelInfo.label}
                       </span>
 
-                      {isFixed ? (
-                        <span className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-extrabold text-red-700">
-                          FIXED PICKUP PRIORITY
+                      {isPendingAdvance && (
+                        <span className="rounded-full border border-[#F4B41A] bg-[#FFF3DC] px-3 py-1 text-xs font-black uppercase text-[#9F1D20]">
+                          Advance Submitted · Check Phone
                         </span>
-                      ) : (
-                        <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
-                          Flexible Slot
+                      )}
+
+                      {isRemainingSubmitted && (
+                        <span className="rounded-full border border-[#B93622] bg-red-50 px-3 py-1 text-xs font-black uppercase text-[#9F1D20]">
+                          Remaining bKash Submitted · Check Phone
+                        </span>
+                      )}
+
+                      {isFullyPaid && !isPendingAdvance && (
+                        <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-black uppercase text-emerald-800">
+                          Fully Paid
+                        </span>
+                      )}
+
+                      {isFixed && (
+                        <span className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-extrabold text-[#9F1D20]">
+                          Fixed Pickup
                         </span>
                       )}
 
                       {nextDayPreorder && (
                         <span className="rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900">
                           Next-Day Pre-order
-                        </span>
-                      )}
-
-                      {order.slot_adjusted && (
-                        <span className="rounded-full border border-orange-300 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-800">
-                          Slot Adjusted
                         </span>
                       )}
                     </div>
@@ -571,9 +762,9 @@ export default function ShopkeeperOrdersPage() {
                           setPrintMode("token");
                           setPrintOpen(true);
                         }}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        className="rounded-xl border border-[#E7D4BA] bg-white px-3 py-1.5 text-xs font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
                       >
-                        Print Token Slip
+                        Token Slip
                       </button>
                       <button
                         type="button"
@@ -582,15 +773,15 @@ export default function ShopkeeperOrdersPage() {
                           setPrintMode("receipt");
                           setPrintOpen(true);
                         }}
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        className="rounded-xl border border-[#E7D4BA] bg-white px-3 py-1.5 text-xs font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
                       >
-                        Print Receipt
+                        Payment Slip
                       </button>
                       {order.status === "ready" && (
                         <button
                           type="button"
                           onClick={() => handleReannounce(order)}
-                          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                          className="rounded-xl border border-[#F4B41A] bg-[#FFF3DC] px-3 py-1.5 text-xs font-extrabold text-[#3A1F16] hover:bg-[#FDEDD3]"
                         >
                           Re-announce
                         </button>
@@ -598,188 +789,264 @@ export default function ShopkeeperOrdersPage() {
                     </div>
                   </div>
 
-                  {/* Core Summary Grid */}
-                  <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+                  {/* Summary Grid */}
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
                     <div>
-                      <p className="text-xs text-slate-500">Token</p>
-                      <p className="mt-1 text-2xl font-black tracking-wide">
+                      <p className="text-xs font-bold text-[#6B4232]">
+                        Display Token
+                      </p>
+                      <p className="mt-1 text-2xl font-black tracking-wide text-[#3A1F16]">
                         {token}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-500">Status</p>
-                      <p className="mt-1 font-extrabold uppercase text-emerald-700">
-                        {order.status}
+                      <p className="text-xs font-bold text-[#6B4232]">Status</p>
+                      <p className="mt-1 text-sm font-black uppercase text-[#B93622]">
+                        {order.status.replaceAll("_", " ")}
+                      </p>
+                      <p className="text-xs font-semibold text-[#6B4232]">
+                        {customerDisplay}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-500">Pickup Time</p>
-                      <p className="mt-1 text-xs font-bold text-slate-900">
+                      <p className="text-xs font-bold text-[#6B4232]">Pickup</p>
+                      <p className="mt-1 text-xs font-bold text-[#3A1F16]">
                         {order.pickup_at
                           ? formatDhakaDateTime(order.pickup_at)
                           : "Flexible (ASAP)"}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-500">Est. Ready</p>
-                      <p className="mt-1 text-xs font-bold text-slate-900">
+                      <p className="text-xs font-bold text-[#6B4232]">
+                        Est. Ready
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-[#3A1F16]">
                         {order.estimated_ready_at
                           ? formatDhakaDateTime(order.estimated_ready_at)
                           : "—"}
                       </p>
-                      {order.estimated_prep_minutes && (
-                        <p className="text-[11px] text-slate-500">
-                          Prep: {order.estimated_prep_minutes} min
-                        </p>
-                      )}
                     </div>
                     <div>
-                      <p className="text-xs text-slate-500">Total / Paid</p>
-                      <p className="mt-1 text-sm font-black">
+                      <p className="text-xs font-bold text-[#6B4232]">
+                        Total / Paid
+                      </p>
+                      <p className="mt-1 text-sm font-black text-[#3A1F16]">
                         ৳{Number(order.total_amount).toFixed(2)}
                       </p>
-                      <p className="text-[11px] font-semibold text-emerald-700">
-                        Paid: ৳{Number(order.advance_paid).toFixed(2)}
+                      <p className="text-[11px] font-bold text-emerald-700">
+                        Paid: ৳{totalPaid.toFixed(2)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-500">Remaining</p>
-                      <p className="mt-1 text-sm font-black text-orange-600">
-                        ৳{Number(order.remaining_due).toFixed(2)}
+                      <p className="text-xs font-bold text-[#6B4232]">
+                        Remaining Due
                       </p>
-                      <p className="text-[11px] text-slate-500">
-                        {formatPaymentStatus(order.advance_payment_status)}
+                      <p className="mt-1 text-sm font-black text-[#B93622]">
+                        ৳{remainingDue.toFixed(2)}
                       </p>
                     </div>
                   </div>
 
-                  {/* Items & Quantities */}
-                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Items & Quantities
+                  {/* Items */}
+                  <div className="mt-4 rounded-2xl border border-[#EFE1CE] bg-[#FFF8ED] p-4">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6B4232]">
+                      Items &amp; Quantities
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {order.items.length === 0 ? (
-                        <span className="text-xs text-slate-500">
-                          No item details available.
+                      {order.items.map((item, idx) => (
+                        <span
+                          key={`${item.menu_item_id}-${idx}`}
+                          className="rounded-full border border-[#E7D4BA] bg-white px-3 py-1 text-xs font-bold text-[#3A1F16]"
+                        >
+                          {item.name} &times; {item.quantity}
                         </span>
-                      ) : (
-                        order.items.map((item, idx) => (
-                          <span
-                            key={`${item.menu_item_id}-${idx}`}
-                            className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-800"
-                          >
-                            {item.name} × {item.quantity}
-                          </span>
-                        ))
-                      )}
+                      ))}
                     </div>
-                    <p className="mt-3 text-xs text-slate-600">
-                      Customer: <strong>{customerDisplay}</strong> · Phone:{" "}
-                      <strong>{phoneDisplay}</strong>
-                      {order.advance_payment_method
-                        ? ` · Method: ${formatPaymentMethodLabel(order.advance_payment_method)}`
-                        : ""}
-                      {order.advance_transaction_id
-                        ? ` · TrxID: ${order.advance_transaction_id}`
-                        : ""}
+                    <p className="mt-2.5 text-xs text-[#6B4232]">
+                      Phone: <strong className="text-[#3A1F16]">{phoneDisplay}</strong>
+                      {order.advance_payment_method && (
+                        <>
+                          {" "}
+                          &middot; Advance:{" "}
+                          <strong className="text-[#3A1F16]">
+                            {formatPaymentMethodLabel(order.advance_payment_method)}
+                          </strong>{" "}
+                          ({order.advance_payment_status})
+                        </>
+                      )}
                     </p>
                   </div>
 
-                  {/* Pre-order cancellation lock warning */}
-                  {!instantLike &&
-                    order.status === "confirmed" &&
-                    remainingSeconds > 0 && (
-                      <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                        <strong>5-minute cancellation window active:</strong>{" "}
-                        {formatTime(remainingSeconds)} remaining before
-                        preparation can start.
-                      </div>
-                    )}
-
-                  {/* Actions */}
-                  <div className="mt-5 flex flex-wrap items-center gap-3">
-                    {order.status === "confirmed" && (
-                      <button
-                        type="button"
-                        onClick={() => startPreparing(order)}
-                        disabled={
-                          workingId === order.order_id || !preparationAllowed
-                        }
-                        className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {!preparationAllowed && !instantLike
-                          ? `Wait (${formatTime(remainingSeconds)})`
-                          : "Start Preparing"}
-                      </button>
-                    )}
-
-                    {order.status === "preparing" && (
-                      <button
-                        type="button"
-                        onClick={() => markReady(order)}
-                        disabled={workingId === order.order_id}
-                        className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-                      >
-                        Mark Ready & Announce
-                      </button>
-                    )}
-
-                    {order.status === "ready" &&
-                      Number(order.remaining_due) > 0 && (
-                        <div className="flex w-full flex-col gap-3 rounded-2xl bg-slate-50 p-4 md:flex-row md:items-center">
-                          <select
-                            value={paymentMethod[order.order_id] || ""}
-                            onChange={(e) =>
-                              setPaymentMethod((prev) => ({
-                                ...prev,
-                                [order.order_id]: e.target.value,
-                              }))
-                            }
-                            className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm"
-                          >
-                            <option value="">Select payment method</option>
-                            <option value="cash">Cash</option>
-                            <option value="bkash">bKash</option>
-                            <option value="nagad">Nagad</option>
-                          </select>
-
-                          <input
-                            type="text"
-                            placeholder="Transaction ID (bKash/Nagad)"
-                            value={transactionId[order.order_id] || ""}
-                            onChange={(e) =>
-                              setTransactionId((prev) => ({
-                                ...prev,
-                                [order.order_id]: e.target.value,
-                              }))
-                            }
-                            className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm"
-                          />
-
-                          <button
-                            type="button"
-                            onClick={() => payRemaining(order)}
-                            disabled={workingId === order.order_id}
-                            className="rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-orange-700 disabled:opacity-60"
-                          >
-                            Mark Remaining Paid
-                          </button>
+                  {/* 5A. Pre-order with submitted advance TrxID */}
+                  {isPendingAdvance && (
+                    <div className="mt-4 rounded-2xl border-2 border-[#F4B41A] bg-[#FFF3DC] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-wider text-[#9F1D20]">
+                            Submitted Advance Payment — Verify on Your Phone
+                          </p>
+                          <p className="mt-1 text-sm font-bold text-[#3A1F16]">
+                            Amount: ৳
+                            {Number(order.advance_amount_submitted ?? 0).toFixed(2)}{" "}
+                            &middot; Method:{" "}
+                            {formatPaymentMethodLabel(order.advance_payment_method)}
+                          </p>
+                          <p className="mt-1 break-all font-mono text-base font-black text-[#3A1F16]">
+                            TrxID: {order.advance_transaction_id || "—"}
+                          </p>
+                          {order.advance_submitted_at && (
+                            <p className="mt-1 text-xs text-[#6B4232]">
+                              Submitted: {formatDhakaDateTime(order.advance_submitted_at)}
+                            </p>
+                          )}
                         </div>
-                      )}
 
-                    {order.status === "ready" &&
-                      Number(order.remaining_due) === 0 && (
+                        {cancelSecs > 0 && (
+                          <span className="rounded-full border border-[#B93622]/30 bg-white px-3 py-1 text-xs font-black text-[#9F1D20]">
+                            Student cancel window: {formatTime(cancelSecs)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
                         <button
                           type="button"
-                          onClick={() => collectOrder(order)}
-                          disabled={workingId === order.order_id}
-                          className="rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-purple-700 disabled:opacity-60"
+                          disabled={busy}
+                          onClick={() => void handleStartPreparing(order)}
+                          className="min-h-12 rounded-xl bg-[#B93622] px-6 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#9F1D20] disabled:opacity-50"
                         >
-                          Mark Collected
+                          {busy ? "Processing..." : "START PREPARING"}
+                        </button>
+
+                        <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+                          <input
+                            type="text"
+                            placeholder="Cancel reason (default: Wrong Transaction ID)"
+                            value={cancelReason[order.order_id] ?? ""}
+                            onChange={(e) =>
+                              setCancelReason((prev) => ({
+                                ...prev,
+                                [order.order_id]: e.target.value,
+                              }))
+                            }
+                            className="flex-1 rounded-xl border border-[#E7D4BA] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#B93622]"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleCancelPending(order)}
+                            className="min-h-12 rounded-xl border-2 border-[#9F1D20] bg-white px-5 py-2.5 text-sm font-black text-[#9F1D20] transition hover:bg-red-50 disabled:opacity-50"
+                          >
+                            CANCEL ORDER
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 5C. Ready Order with Remaining bKash Payment Submitted */}
+                  {isRemainingSubmitted && (
+                    <div className="mt-4 rounded-2xl border-2 border-[#B93622] bg-red-50 p-4">
+                      <p className="text-xs font-black uppercase tracking-wider text-[#9F1D20]">
+                        Remaining Payment Awaiting Confirmation — Check Your Phone
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-[#3A1F16]">
+                        Student: {customerDisplay} &middot; Token:{" "}
+                        <strong>{token}</strong> &middot; Remaining: ৳
+                        {remainingDue.toFixed(2)} (
+                        {formatPaymentMethodLabel(order.remaining_payment_method)})
+                      </p>
+                      <p className="mt-1 break-all font-mono text-base font-black text-[#3A1F16]">
+                        TrxID: {order.remaining_transaction_id || "—"}
+                      </p>
+                      {order.remaining_submitted_at && (
+                        <p className="mt-1 text-xs text-[#6B4232]">
+                          Submitted: {formatDhakaDateTime(order.remaining_submitted_at)}
+                        </p>
+                      )}
+
+                      <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleConfirmRemaining(order)}
+                          className="min-h-12 rounded-xl bg-[#B93622] px-6 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#9F1D20] disabled:opacity-50"
+                        >
+                          {busy ? "Confirming..." : "CONFIRM PAYMENT RECEIVED"}
+                        </button>
+
+                        <div className="flex flex-1 flex-col gap-2 sm:flex-row">
+                          <input
+                            type="text"
+                            placeholder="Rejection reason (default: Wrong Transaction ID)"
+                            value={rejectRemainingReason[order.order_id] ?? ""}
+                            onChange={(e) =>
+                              setRejectRemainingReason((prev) => ({
+                                ...prev,
+                                [order.order_id]: e.target.value,
+                              }))
+                            }
+                            className="flex-1 rounded-xl border border-[#E7D4BA] bg-white px-4 py-2.5 text-sm outline-none focus:border-[#B93622]"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRejectRemaining(order)}
+                            className="min-h-12 rounded-xl border border-[#9F1D20] bg-white px-5 py-2.5 text-sm font-extrabold text-[#9F1D20] transition hover:bg-red-100 disabled:opacity-50"
+                          >
+                            REJECT PAYMENT
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Normal Lifecycle Actions */}
+                  {!isPendingAdvance && (
+                    <div className="mt-5 flex flex-wrap items-center gap-3">
+                      {order.status === "confirmed" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleStartPreparing(order)}
+                          className="min-h-11 rounded-xl bg-[#B93622] px-6 py-2.5 text-sm font-black text-white transition hover:bg-[#9F1D20] disabled:opacity-50"
+                        >
+                          {busy ? "Starting..." : "Start Preparing"}
                         </button>
                       )}
-                  </div>
+
+                      {order.status === "preparing" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleMarkReady(order)}
+                          className="min-h-11 rounded-xl bg-[#3A1F16] px-6 py-2.5 text-sm font-black text-white transition hover:bg-[#6B4232] disabled:opacity-50"
+                        >
+                          {busy ? "Updating..." : "Mark Ready & Announce"}
+                        </button>
+                      )}
+
+                      {order.status === "ready" &&
+                        !isRemainingSubmitted &&
+                        remainingDue > 0.01 && (
+                          <p className="rounded-xl border border-[#F4B41A] bg-[#FFF3DC] px-4 py-2.5 text-xs font-extrabold text-[#3A1F16]">
+                            Waiting for student remaining payment of ৳
+                            {remainingDue.toFixed(2)} (Cash or bKash).
+                          </p>
+                        )}
+
+                      {order.status === "ready" && isFullyPaid && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleCollectOrder(order)}
+                          className="min-h-11 rounded-xl bg-[#B93622] px-6 py-2.5 text-sm font-black text-white transition hover:bg-[#9F1D20] disabled:opacity-50"
+                        >
+                          {busy ? "Collecting..." : "MARK COLLECTED"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </article>
               );
             })}
@@ -792,7 +1059,7 @@ export default function ShopkeeperOrdersPage() {
         mode={printMode}
         cafe={cafe}
         order={printOrder}
-        onClose={() => setPrintOpen(false)}
+        onClose={handleClosePrintModal}
         onSwitchMode={(mode) => setPrintMode(mode)}
       />
     </main>

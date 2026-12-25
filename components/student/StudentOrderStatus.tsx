@@ -1,3 +1,5 @@
+import { formatPublicDisplayToken } from "@/lib/display-token";
+
 export const ACTIVE_ORDER_STATUSES = [
   "payment_pending",
   "confirmed",
@@ -22,9 +24,11 @@ export type StudentCafeSummary = {
 
 export function getStudentDisplayToken(order: {
   display_token_code?: string | null;
-  token_code: string;
+  token_code?: string | null;
+  token_prefix_snapshot?: string | null;
+  token_sequence?: number | null;
 }): string {
-  return order.display_token_code?.trim() || order.token_code;
+  return formatPublicDisplayToken(order);
 }
 
 export function formatStudentOrderStatus(status: string): string {

@@ -1,3 +1,5 @@
+import { formatPublicDisplayToken } from "@/lib/display-token";
+
 export type OrderLineItem = {
   menu_item_id: string;
   name: string;
@@ -16,6 +18,20 @@ export type CafePrintInfo = {
   preparation_capacity?: number;
 };
 
+export type OrderLifecycleStage =
+  | "payment_unpaid"
+  | "advance_submitted"
+  | "advance_confirmed"
+  | "preparing"
+  | "ready_awaiting_remaining"
+  | "remaining_submitted"
+  | "fully_paid"
+  | "collected"
+  | "cancelled"
+  | "refund_pending"
+  | "refund_review"
+  | "refunded";
+
 export type ShopkeeperQueueOrder = {
   order_id: string;
   token_code: string;
@@ -23,6 +39,7 @@ export type ShopkeeperQueueOrder = {
   token_issue_date: string | null;
   cafe_id: string;
   status: string;
+  lifecycle_stage?: OrderLifecycleStage;
   order_source: "student_online" | "shopkeeper_counter" | string;
   order_type: "instant" | "preorder" | string | null;
   pickup_mode: "fixed" | "flexible" | string;
@@ -32,19 +49,32 @@ export type ShopkeeperQueueOrder = {
   estimated_prep_minutes: number | null;
   total_amount: number;
   advance_paid: number;
+  total_paid?: number;
   remaining_due: number;
   created_at: string;
   cancellation_deadline_at: string | null;
+  cancellation_reason?: string | null;
+  remaining_payment_requested_at?: string | null;
+  fully_paid_at?: string | null;
+  bill_slip_ready_at?: string | null;
 
   advance_payment_id: string | null;
   advance_payment_status: string | null;
   advance_payment_method: string | null;
   advance_transaction_id: string | null;
   advance_amount_submitted: number | null;
+  advance_submitted_at?: string | null;
+  advance_verified_at?: string | null;
 
+  remaining_payment_id?: string | null;
   remaining_transaction_id: string | null;
   remaining_payment_method: string | null;
   remaining_payment_status: string | null;
+  remaining_amount_submitted?: number | null;
+  remaining_submitted_at?: string | null;
+  remaining_verified_at?: string | null;
+
+  refund_status?: string | null;
 
   student_id: string | null;
   student_name: string | null;
@@ -55,6 +85,88 @@ export type ShopkeeperQueueOrder = {
   items: OrderLineItem[];
   slot_adjusted?: boolean;
 };
+
+export type RefundReviewClaim = {
+  payment_id: string;
+  order_id: string;
+  cafe_id: string;
+  token_code: string;
+  display_token_code?: string | null;
+  token_prefix_snapshot?: string | null;
+  token_sequence?: number | null;
+  amount: number;
+  charged_amount: number;
+  payment_method: string | null;
+  transaction_id: string | null;
+  payment_status: string;
+  refund_status: string | null;
+  claim_type: "confirmed_refund_pending" | "unverified_claim";
+  refund_note: string | null;
+  submitted_at: string | null;
+  refund_requested_at: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+};
+
+export function deriveOrderLifecycleStage(input: {
+  status: string;
+  total_amount: number;
+  total_paid?: number;
+  advance_paid?: number;
+  remaining_due?: number;
+  advance_payment_status?: string | null;
+  remaining_payment_status?: string | null;
+  refund_status?: string | null;
+}): OrderLifecycleStage {
+  const refundStatus = (input.refund_status ?? "").toLowerCase();
+  if (input.advance_payment_status === "refunded" || refundStatus === "refunded") {
+    return "refunded";
+  }
+  if (
+    input.advance_payment_status === "refund_pending" ||
+    refundStatus === "refund_pending"
+  ) {
+    return "refund_pending";
+  }
+  if (refundStatus === "review_required") {
+    return "refund_review";
+  }
+  if (input.status === "cancelled") {
+    return "cancelled";
+  }
+  if (input.status === "collected") {
+    return "collected";
+  }
+
+  const remainingDue =
+    input.remaining_due !== undefined
+      ? input.remaining_due
+      : Math.max(input.total_amount - (input.total_paid ?? input.advance_paid ?? 0), 0);
+
+  if (input.status === "ready") {
+    if (remainingDue <= 0.01) {
+      return "fully_paid";
+    }
+    if (input.remaining_payment_status === "submitted") {
+      return "remaining_submitted";
+    }
+    return "ready_awaiting_remaining";
+  }
+
+  if (input.status === "preparing") {
+    return "preparing";
+  }
+
+  if (input.status === "confirmed") {
+    return remainingDue <= 0.01 ? "fully_paid" : "advance_confirmed";
+  }
+
+  if (input.advance_payment_status === "submitted") {
+    return "advance_submitted";
+  }
+
+  return "payment_unpaid";
+}
 
 export type PendingVerificationPayment = {
   payment_id: string;
@@ -85,9 +197,11 @@ export type ShopCategoryItem = {
 
 export function getDisplayToken(order: {
   display_token_code?: string | null;
-  token_code: string;
+  token_code?: string | null;
+  token_prefix_snapshot?: string | null;
+  token_sequence?: number | null;
 }): string {
-  return order.display_token_code?.trim() || order.token_code;
+  return formatPublicDisplayToken(order);
 }
 
 export function formatDhakaDate(isoString: string | null | undefined): string {

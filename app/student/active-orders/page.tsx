@@ -29,6 +29,8 @@ type ActiveOrderRecord = {
   id: string;
   token_code: string;
   display_token_code?: string | null;
+  token_prefix_snapshot?: string | null;
+  token_sequence?: number | null;
   order_type?: string | null;
   pickup_mode?: string | null;
   pickup_at?: string | null;
@@ -119,7 +121,7 @@ export default function StudentActiveOrdersPage() {
       const primaryRes = await supabase
         .from("orders")
         .select(
-          "id, token_code, display_token_code, order_type, pickup_mode, pickup_at, estimated_ready_at, scheduled_start_at, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
+          "id, token_code, display_token_code, token_prefix_snapshot, token_sequence, order_type, pickup_mode, pickup_at, estimated_ready_at, scheduled_start_at, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
         )
         .eq("student_id", user.id)
         .in("status", [...ACTIVE_ORDER_STATUSES])

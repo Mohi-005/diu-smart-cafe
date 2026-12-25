@@ -64,7 +64,7 @@ export default function Navbar({ variant = "default" }: NavbarProps) {
         {/* Desktop Navigation */}
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-7 text-sm font-bold md:flex"
+          className="hidden items-center gap-5 text-sm font-bold lg:flex xl:gap-7"
         >
           {[
             ["/", "Home"],

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { isMissingSchemaError } from "@/lib/categories";
+import { formatPublicDisplayToken } from "@/lib/display-token";
 
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -134,7 +135,10 @@ export async function GET(request: Request) {
           cafe_id: row.cafe_id,
           cafe_name: cafeObj?.name ?? "Cafe",
           order_id: row.order_id,
-          token_code: orderObj?.display_token_code || orderObj?.token_code || "",
+          token_code: formatPublicDisplayToken({
+            display_token_code: orderObj?.display_token_code,
+            token_code: orderObj?.token_code,
+          }),
           menu_item_id: row.menu_item_id,
           food_name: itemObj?.name ?? "Food item",
           rating: Number(ratingObj?.rating ?? 0),
