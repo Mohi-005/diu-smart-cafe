@@ -81,6 +81,7 @@ export default function ShopkeeperOrdersPage() {
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [voiceMuted, setVoiceMuted] = useState(false);
 
   const [cancelReason, setCancelReason] = useState<Record<string, string>>({});
@@ -94,6 +95,7 @@ export default function ShopkeeperOrdersPage() {
   const [printOpen, setPrintOpen] = useState(false);
 
   const initialLoadRef = useRef(true);
+  const activeCountdownIdsRef = useRef<Set<string>>(new Set());
   const ackBillSlipIdsRef = useRef<Set<string>>(new Set());
   const ackLoadedForCafeRef = useRef<string | null>(null);
   const billSlipQueueRef = useRef<ShopkeeperQueueOrder[]>([]);
@@ -211,6 +213,13 @@ export default function ShopkeeperOrdersPage() {
           initialLoadRef.current = false;
         }
 
+        if (typeof json?.server_now === "string") {
+          const parsedServerNow = new Date(json.server_now).getTime();
+          if (!Number.isNaN(parsedServerNow)) {
+            setServerOffsetMs(parsedServerNow - Date.now());
+          }
+        }
+
         setOrders(incoming);
         syncAutoBillSlipQueue(incoming, resolvedCafeId);
         setError("");
@@ -275,12 +284,49 @@ export default function ShopkeeperOrdersPage() {
     });
   }, [orders, search]);
 
-  function cancellationSeconds(order: ShopkeeperQueueOrder) {
-    if (order.status !== "payment_pending") return 0;
-    if (!order.cancellation_deadline_at) return 0;
-    const deadline = new Date(order.cancellation_deadline_at).getTime();
-    return Math.max(Math.ceil((deadline - now) / 1000), 0);
-  }
+  const cancellationSeconds = useCallback(
+    (order: ShopkeeperQueueOrder) => {
+      if (order.status !== "payment_pending" && order.status !== "confirmed") {
+        return 0;
+      }
+      if (
+        order.order_source === "shopkeeper_counter" ||
+        order.order_type === "instant"
+      ) {
+        return 0;
+      }
+      if (!order.cancellation_deadline_at) return 0;
+      const deadline = new Date(order.cancellation_deadline_at).getTime();
+      if (Number.isNaN(deadline)) return 0;
+      const effectiveNow = now + serverOffsetMs;
+      return Math.max(Math.ceil((deadline - effectiveNow) / 1000), 0);
+    },
+    [now, serverOffsetMs]
+  );
+
+  // Silently refresh server state once when an active cancellation countdown reaches 0.
+  useEffect(() => {
+    const nextActive = new Set<string>();
+    let anyExpired = false;
+
+    for (const order of orders) {
+      const secs = cancellationSeconds(order);
+      if (secs > 0) {
+        nextActive.add(order.order_id);
+      } else if (activeCountdownIdsRef.current.has(order.order_id)) {
+        anyExpired = true;
+      }
+    }
+
+    activeCountdownIdsRef.current = nextActive;
+
+    if (anyExpired) {
+      const refreshTimer = window.setTimeout(() => {
+        void loadOrders(false);
+      }, 0);
+      return () => window.clearTimeout(refreshTimer);
+    }
+  }, [orders, cancellationSeconds, loadOrders]);
 
   async function postOrderAction(body: Record<string, unknown>) {
     const response = await fetch("/api/shopkeeper/orders", {
@@ -318,6 +364,7 @@ export default function ShopkeeperOrdersPage() {
       await loadOrders(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to start preparing.");
+      await loadOrders(false);
     } finally {
       setWorkingId(null);
     }
@@ -691,6 +738,7 @@ export default function ShopkeeperOrdersPage() {
               const isFullyPaid =
                 Number(order.total_amount) > 0 && remainingDue <= 0.01;
               const cancelSecs = cancellationSeconds(order);
+              const isCancelWindowActive = cancelSecs > 0;
               const busy = workingId === order.order_id;
               const customerDisplay =
                 order.student_name ||
@@ -901,7 +949,7 @@ export default function ShopkeeperOrdersPage() {
                           )}
                         </div>
 
-                        {cancelSecs > 0 && (
+                        {isCancelWindowActive && (
                           <span className="rounded-full border border-[#B93622]/30 bg-white px-3 py-1 text-xs font-black text-[#9F1D20]">
                             Student cancel window: {formatTime(cancelSecs)}
                           </span>
@@ -909,14 +957,16 @@ export default function ShopkeeperOrdersPage() {
                       </div>
 
                       <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleStartPreparing(order)}
-                          className="min-h-12 rounded-xl bg-[#B93622] px-6 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#9F1D20] disabled:opacity-50"
-                        >
-                          {busy ? "Processing..." : "START PREPARING"}
-                        </button>
+                        {!isCancelWindowActive && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleStartPreparing(order)}
+                            className="min-h-12 rounded-xl bg-[#B93622] px-6 py-3 text-sm font-black text-white shadow-sm transition hover:bg-[#9F1D20] disabled:opacity-50"
+                          >
+                            {busy ? "Processing..." : "START PREPARING"}
+                          </button>
+                        )}
 
                         <div className="flex flex-1 flex-col gap-2 sm:flex-row">
                           <input
@@ -1004,7 +1054,7 @@ export default function ShopkeeperOrdersPage() {
                   {/* Normal Lifecycle Actions */}
                   {!isPendingAdvance && (
                     <div className="mt-5 flex flex-wrap items-center gap-3">
-                      {order.status === "confirmed" && (
+                      {order.status === "confirmed" && !isCancelWindowActive && (
                         <button
                           type="button"
                           disabled={busy}
@@ -1013,6 +1063,11 @@ export default function ShopkeeperOrdersPage() {
                         >
                           {busy ? "Starting..." : "Start Preparing"}
                         </button>
+                      )}
+                      {order.status === "confirmed" && isCancelWindowActive && (
+                        <span className="rounded-full border border-[#B93622]/30 bg-[#FFF3DC] px-3 py-1.5 text-xs font-black text-[#9F1D20]">
+                          Student cancel window: {formatTime(cancelSecs)}
+                        </span>
                       )}
 
                       {order.status === "preparing" && (

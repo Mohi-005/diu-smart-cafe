@@ -541,6 +541,7 @@ async function loadShopkeeperPayload(userId: string, role: string) {
     cafe: primaryCafe,
     orders: activeOrders,
     pendingVerifications,
+    server_now: new Date().toISOString(),
     schemaReady: { phase34: phase34Ready, phase35: phase35Ready, phase38: phase38Ready },
   };
 }
