@@ -493,9 +493,9 @@ export default function OrderDetailsPage() {
           )}\nbKash cash-out fee ৳${bkashFee.toFixed(
             2
           )}\nTotal payable ৳${chargedAmount.toFixed(2)}`
-        : `Have you handed ৳${safeRemainingAmount.toFixed(
+        : `Select Cash (৳${safeRemainingAmount.toFixed(
             2
-          )} cash to the shopkeeper? Confirming marks your remaining cash payment as paid.`;
+          )}) to pay at the counter? Your payment stays UNPAID until the shopkeeper receives the cash and clicks Mark Collected.`;
 
     const confirmed = window.confirm(
       remainingPaymentMethod === "cash"
@@ -538,9 +538,9 @@ export default function OrderDetailsPage() {
 
     setRemainingPaymentMessage(
       remainingPaymentMethod === "cash"
-        ? `Remaining cash payment of ৳${serverAmount.toFixed(
+        ? `Cash payment of ৳${serverAmount.toFixed(
             2
-          )} recorded as paid. Please collect your food from the counter.`
+          )} selected (UNPAID). Pay at the counter; your receipt updates to PAID after the shopkeeper clicks Mark Collected.`
         : `Payment submitted. Waiting for shopkeeper confirmation. Amount ৳${serverAmount.toFixed(
             2
           )}, bKash fee ৳${serverFee.toFixed(
@@ -1105,13 +1105,21 @@ export default function OrderDetailsPage() {
 
               {remainingPaymentSubmitted && (
                 <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
-                  <p className="font-black text-amber-900">
-                    Payment submitted. Waiting for shopkeeper confirmation.
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-black text-amber-900">
+                      {remainingPayment?.payment_method === "cash"
+                        ? "Cash Payment Awaiting Confirmation at Collection"
+                        : "Payment submitted. Waiting for shopkeeper confirmation."}
+                    </p>
+                    <span className="rounded-full border border-[#9F1D20]/30 bg-red-50 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#9F1D20]">
+                      UNPAID
+                    </span>
+                  </div>
 
                   <p className="mt-1.5 text-sm leading-6 text-amber-800">
-                    The shopkeeper must confirm your remaining payment before
-                    handing over your order.
+                    {remainingPayment?.payment_method === "cash"
+                      ? "Hand the remaining cash to the shopkeeper at pickup. Your receipt will show PAID only after they click Mark Collected."
+                      : "The shopkeeper must confirm your remaining payment before handing over your order."}
                   </p>
 
                   {remainingPayment?.payment_method && (
@@ -1202,18 +1210,18 @@ export default function OrderDetailsPage() {
 
                   {/* Cash */}
                   {remainingPaymentMethod === "cash" && (
-                    <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                      <p className="font-black text-emerald-900">
-                        Cash Remaining Payment (৳{remainingAmount.toFixed(2)})
+                    <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
+                      <p className="font-black text-amber-900">
+                        Cash Remaining Payment (৳{remainingAmount.toFixed(2)}) — UNPAID Until Collection
                       </p>
-                      <p className="mt-1.5 text-sm leading-6 text-emerald-800">
-                        Please hand the remaining cash to the shopkeeper before
-                        confirming.
+                      <p className="mt-1.5 text-sm leading-6 text-amber-800">
+                        Selecting Cash does not mark your order paid. Pay the
+                        remaining cash directly to the shopkeeper at collection.
                       </p>
-                      <p className="mt-1 text-xs leading-5 text-emerald-800/85">
-                        Confirming marks the remaining cash payment paid
-                        immediately with no cash-out fee. It does not mark the
-                        order collected.
+                      <p className="mt-1 text-xs leading-5 text-amber-800/90">
+                        No cash-out fee applies. Your receipt will remain UNPAID
+                        until the shopkeeper receives the cash and clicks Mark
+                        Collected.
                       </p>
                     </div>
                   )}
@@ -1330,7 +1338,7 @@ export default function OrderDetailsPage() {
                     {submittingRemainingPayment
                       ? "Submitting payment..."
                       : remainingPaymentMethod === "cash"
-                        ? `Confirm Cash Paid (৳${remainingAmount.toFixed(2)})`
+                        ? `Select Cash — Pay at Collection (৳${remainingAmount.toFixed(2)})`
                         : "Submit Remaining Payment"}
                   </button>
                 </>

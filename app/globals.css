@@ -116,10 +116,19 @@ dialog::backdrop {
     max-width: 100%;
     margin: 0;
     padding: 4mm;
+    overflow: hidden;
     background: #ffffff;
     color: #000000;
     box-shadow: none;
     border: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .paid-receipt-watermark,
+  .paid-receipt-watermark * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .no-print {

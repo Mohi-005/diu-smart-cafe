@@ -124,19 +124,30 @@ export function getPaymentSummary(
 
   let paymentBadge: { label: string; className: string } | null = null;
   if (payments.length > 0) {
-    if (advanceRow?.status === "submitted" || remainingRow?.status === "submitted") {
+    if (
+      remainingRow?.status === "submitted" &&
+      remainingRow.payment_method === "cash"
+    ) {
+      paymentBadge = {
+        label: advancePaid > 0 ? "Partially Paid · Cash Due" : "Unpaid · Cash Due",
+        className: "border-amber-300 bg-amber-50 text-amber-900",
+      };
+    } else if (
+      advanceRow?.status === "submitted" ||
+      remainingRow?.status === "submitted"
+    ) {
       paymentBadge = {
         label: "Verification Pending",
         className: "border-brand-yellow bg-brand-yellow/25 text-brand-chocolate",
       };
     } else if (remainingDue <= 0.01 && totalAmount > 0) {
       paymentBadge = {
-        label: "Fully Paid",
+        label: "Paid",
         className: "border-emerald-200 bg-emerald-50 text-emerald-800",
       };
     } else if (advancePaid > 0) {
       paymentBadge = {
-        label: "Advance Paid",
+        label: "Partially Paid",
         className: "border-sky-200 bg-sky-50 text-sky-900",
       };
     } else if (advanceRow?.status === "failed") {
@@ -146,7 +157,7 @@ export function getPaymentSummary(
       };
     } else if (advanceRow?.status === "unpaid") {
       paymentBadge = {
-        label: "Payment Unpaid",
+        label: "Unpaid",
         className: "border-brand-chocolate/20 bg-brand-cream text-brand-chocolate-soft",
       };
     }
