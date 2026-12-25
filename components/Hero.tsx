@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import FavoriteFoodButton from "@/components/student/FavoriteFoodButton";
 
 type Recommendation = {
   id: string;
@@ -197,17 +198,7 @@ export default function Hero({
 
         {/* Live Recommendation Card */}
         <div className="relative flex items-center justify-center">
-          <Link
-            href={recommendationHref}
-            aria-label={
-              activeRecommendation
-                ? `Open ${activeRecommendation.name} in the menu`
-                : showRecommendation
-                  ? "Browse today's live menu"
-                  : "Today's recommendation starts at 6:00 AM"
-            }
-            className="group relative block w-full max-w-md rounded-3xl border border-brand-chocolate/10 bg-white p-4 shadow-2xl shadow-brand-chocolate/15 transition duration-200 hover:-translate-y-1 hover:border-brand-yellow sm:p-5"
-          >
+          <div className="group relative block w-full max-w-md rounded-3xl border border-brand-chocolate/10 bg-white p-4 shadow-2xl shadow-brand-chocolate/15 transition duration-200 hover:-translate-y-1 hover:border-brand-yellow sm:p-5">
             <div className="rounded-2xl bg-gradient-to-br from-brand-chocolate via-[#52291c] to-brand-red p-6 text-brand-cream sm:p-7">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs font-bold uppercase tracking-wider text-brand-yellow">
@@ -219,72 +210,99 @@ export default function Hero({
                 </span>
               </div>
 
-              <div className="mt-6 aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/15 bg-brand-cream/10">
-                {activeRecommendation?.imageUrl ? (
-                  <img
-                    src={activeRecommendation.imageUrl}
-                    alt={activeRecommendation.name}
-                    fetchPriority="high"
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-brand-cream/85">
-                    <span
-                      aria-hidden="true"
-                      className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-xl font-black text-brand-yellow"
-                    >
-                      DIU
-                    </span>
-                    <span className="text-xs font-semibold">
-                      {activeRecommendation
-                        ? "No product photo uploaded yet"
-                        : showRecommendation
-                          ? "Explore active dishes from DIU cafes"
-                          : "Daily highlight resumes at 6:00 AM"}
-                    </span>
+              <div className="relative mt-6 aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/15 bg-brand-cream/10">
+                <Link
+                  href={recommendationHref}
+                  aria-label={
+                    activeRecommendation
+                      ? `Open ${activeRecommendation.name} in the menu`
+                      : showRecommendation
+                        ? "Browse today's live menu"
+                        : "Today's recommendation starts at 6:00 AM"
+                  }
+                  className="block h-full w-full"
+                >
+                  {activeRecommendation?.imageUrl ? (
+                    <img
+                      src={activeRecommendation.imageUrl}
+                      alt={activeRecommendation.name}
+                      fetchPriority="high"
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-brand-cream/85">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-xl font-black text-brand-yellow"
+                      >
+                        DIU
+                      </span>
+                      <span className="text-xs font-semibold">
+                        {activeRecommendation
+                          ? "No product photo uploaded yet"
+                          : showRecommendation
+                            ? "Explore active dishes from DIU cafes"
+                            : "Daily highlight resumes at 6:00 AM"}
+                      </span>
+                    </div>
+                  )}
+                </Link>
+
+                {activeRecommendation && (
+                  <div className="absolute right-3 top-3 z-10">
+                    <FavoriteFoodButton
+                      menuItemId={activeRecommendation.id}
+                      foodName={activeRecommendation.name}
+                      redirectPath="/"
+                    />
                   </div>
                 )}
               </div>
 
-              <h2 className="mt-5 text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {activeRecommendation?.name ??
-                  (showRecommendation
-                    ? "Today's Recommendation"
-                    : "Waiting for Morning")}
-              </h2>
+              <Link href={recommendationHref} className="block">
+                <h2 className="mt-5 text-2xl font-black tracking-tight text-white sm:text-3xl">
+                  {activeRecommendation?.name ??
+                    (showRecommendation
+                      ? "Today's Recommendation"
+                      : "Waiting for Morning")}
+                </h2>
 
-              <p className="mt-1.5 text-sm font-medium text-brand-cream/85">
-                {activeRecommendation?.cafeName ??
-                  (showRecommendation
-                    ? "Explore active DIU cafes"
-                    : "Recommendation starts at 6:00 AM")}
-              </p>
+                <p className="mt-1.5 text-sm font-medium text-brand-cream/85">
+                  {activeRecommendation?.cafeName ??
+                    (showRecommendation
+                      ? "Explore active DIU cafes"
+                      : "Recommendation starts at 6:00 AM")}
+                </p>
 
-              <div className="mt-5 flex items-end justify-between gap-4">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-cream/75">
-                    Price
-                  </p>
-                  <p className="mt-0.5 text-2xl font-black text-brand-yellow">
+                <div className="mt-5 flex items-end justify-between gap-4">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-cream/75">
+                      Price
+                    </p>
+                    <p className="mt-0.5 text-2xl font-black text-brand-yellow">
+                      {activeRecommendation
+                        ? `৳${activeRecommendation.price.toFixed(2)}`
+                        : "—"}
+                    </p>
+                  </div>
+
+                  <span className="rounded-full bg-brand-yellow px-3.5 py-1.5 text-xs font-black text-brand-chocolate">
                     {activeRecommendation
-                      ? `৳${activeRecommendation.price.toFixed(2)}`
-                      : "—"}
-                  </p>
+                      ? activeRecommendation.available === false
+                        ? "Sold Out"
+                        : "Available"
+                      : showRecommendation
+                        ? "Browse"
+                        : "Waiting"}
+                  </span>
                 </div>
-
-                <span className="rounded-full bg-brand-yellow px-3.5 py-1.5 text-xs font-black text-brand-chocolate">
-                  {activeRecommendation
-                    ? activeRecommendation.available === false
-                      ? "Sold Out"
-                      : "Available"
-                    : showRecommendation
-                      ? "Browse"
-                      : "Waiting"}
-                </span>
-              </div>
+              </Link>
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-brand-cream px-4 py-3.5">
+            <Link
+              href={recommendationHref}
+              className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-brand-cream px-4 py-3.5 transition hover:bg-brand-cream-deep"
+            >
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-brand-chocolate-soft">
                   Next step
@@ -301,8 +319,8 @@ export default function Hero({
               <span className="shrink-0 rounded-xl bg-brand-chocolate px-3.5 py-2 text-xs font-bold text-brand-cream transition group-hover:bg-brand-red">
                 {showRecommendation ? "Order →" : "Wait →"}
               </span>
-            </div>
-          </Link>
+            </Link>
+          </div>
         </div>
       </div>
     </section>

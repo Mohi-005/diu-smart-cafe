@@ -1,85 +1,258 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { isMissingSchemaError } from "@/lib/categories";
+import StudentHeader from "@/components/student/StudentHeader";
+import QuickReorderButton from "@/components/student/QuickReorderButton";
+import {
+  ACTIVE_ORDER_STATUSES,
+  type StudentCafeSummary,
+  type StudentOrderPayment,
+  formatDhakaDate,
+  formatDhakaDateTime,
+  formatStudentOrderStatus,
+  getPaymentSummary,
+  getStudentDisplayToken,
+  getStudentOrderStatusBadgeClass,
+} from "@/components/student/StudentOrderStatus";
 
-type Order = {
+type OrderRow = {
   id: string;
   token_code: string;
+  display_token_code?: string | null;
+  pickup_at?: string | null;
   status: string;
   total_amount: number;
   created_at: string;
+  cafe_id: string;
 };
 
-function formatStatus(status: string) {
-  switch (status) {
-    case "payment_pending":
-      return "Payment Verification Pending";
+type StudentProfile = {
+  role: string;
+  full_name: string | null;
+  username: string | null;
+  is_frozen?: boolean | null;
+};
 
-    case "confirmed":
-      return "Confirmed";
+type OrderFilter =
+  | "all"
+  | "active"
+  | "collected"
+  | "cancelled"
+  | "refund_pending"
+  | "refunded";
 
-    case "preparing":
-      return "Preparing";
-
-    case "ready":
-      return "Ready for Pickup";
-
-    case "collected":
-      return "Collected";
-
-    case "cancelled":
-      return "Cancelled";
-
-    default:
-      return status.replaceAll("_", " ");
-  }
-}
-
-function getStatusClasses(status: string) {
-  switch (status) {
-    case "payment_pending":
-      return "border-amber-200 bg-amber-50 text-amber-700";
-
-    case "confirmed":
-      return "border-blue-200 bg-blue-50 text-blue-700";
-
-    case "preparing":
-      return "border-purple-200 bg-purple-50 text-purple-700";
-
-    case "ready":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700";
-
-    case "collected":
-      return "border-slate-200 bg-slate-100 text-slate-700";
-
-    case "cancelled":
-      return "border-red-200 bg-red-50 text-red-700";
-
-    default:
-      return "border-slate-200 bg-slate-100 text-slate-700";
-  }
-}
+const PAGE_SIZE = 12;
 
 export default function StudentOrdersPage() {
   const router = useRouter();
+  const supabase = useMemo(() => createClient(), []);
 
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [email, setEmail] = useState("");
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [cafesById, setCafesById] = useState<Record<string, StudentCafeSummary>>({});
+  const [paymentsByOrderId, setPaymentsByOrderId] = useState<
+    Record<string, StudentOrderPayment[]>
+  >({});
+
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<OrderFilter>("all");
+  const [refundFilterSupport, setRefundFilterSupport] = useState({
+    hasRefundPending: false,
+    hasRefunded: false,
+  });
 
-  const [statusFilter, setStatusFilter] =
-    useState("all");
+  const phase34ColumnsSupportedRef = useRef(true);
 
-  const loadOrders = useCallback(async () => {
+  const hydrateRelatedData = useCallback(
+    async (
+      currentUserId: string,
+      rows: OrderRow[],
+      merge: boolean
+    ) => {
+      if (rows.length === 0) {
+        if (!merge) {
+          setCafesById({});
+          setPaymentsByOrderId({});
+        }
+        return;
+      }
+
+      const uniqueCafeIds = Array.from(
+        new Set(rows.map((r) => r.cafe_id).filter(Boolean))
+      );
+      const orderIds = rows.map((r) => r.id);
+
+      const [cafesRes, paymentsRes] = await Promise.all([
+        supabase
+          .from("cafes")
+          .select("id, name, logo_url")
+          .in("id", uniqueCafeIds),
+        supabase
+          .from("payments")
+          .select("id, order_id, payment_stage, amount, status, payment_method")
+          .in("order_id", orderIds)
+          .eq("student_id", currentUserId),
+      ]);
+
+      setCafesById((prev) => {
+        const next = merge ? { ...prev } : {};
+        for (const cafe of (cafesRes.data ?? []) as StudentCafeSummary[]) {
+          next[cafe.id] = cafe;
+        }
+        return next;
+      });
+
+      setPaymentsByOrderId((prev) => {
+        const next = merge ? { ...prev } : {};
+        for (const row of rows) {
+          next[row.id] = [];
+        }
+        for (const payment of (paymentsRes.data ?? []) as StudentOrderPayment[]) {
+          if (!next[payment.order_id]) {
+            next[payment.order_id] = [];
+          }
+          next[payment.order_id].push(payment);
+        }
+        return next;
+      });
+    },
+    [supabase]
+  );
+
+  const detectRefundFilters = useCallback(
+    async (currentUserId: string) => {
+      const [pendingRes, refundedRes] = await Promise.all([
+        supabase
+          .from("payments")
+          .select("id", { count: "exact", head: true })
+          .eq("student_id", currentUserId)
+          .eq("status", "refund_pending"),
+        supabase
+          .from("payments")
+          .select("id", { count: "exact", head: true })
+          .eq("student_id", currentUserId)
+          .eq("status", "refunded"),
+      ]);
+
+      setRefundFilterSupport({
+        hasRefundPending: (pendingRes.count ?? 0) > 0,
+        hasRefunded: (refundedRes.count ?? 0) > 0,
+      });
+    },
+    [supabase]
+  );
+
+  const fetchOrdersPage = useCallback(
+    async (
+      currentUserId: string,
+      filter: OrderFilter,
+      offset: number,
+      append: boolean
+    ) => {
+      setError("");
+
+      // Refund-status filters scope directly from the student's actual payment rows
+      let refundOrderIds: string[] | null = null;
+      if (filter === "refund_pending" || filter === "refunded") {
+        const { data: refundRows, error: refundError } = await supabase
+          .from("payments")
+          .select("order_id")
+          .eq("student_id", currentUserId)
+          .eq("status", filter);
+
+        if (refundError) {
+          setError(refundError.message);
+          return;
+        }
+
+        refundOrderIds = Array.from(
+          new Set(
+            ((refundRows ?? []) as Array<{ order_id: string }>).map(
+              (row) => row.order_id
+            )
+          )
+        );
+
+        if (refundOrderIds.length === 0) {
+          if (!append) {
+            setOrders([]);
+            setTotalCount(0);
+            setCafesById({});
+            setPaymentsByOrderId({});
+          }
+          return;
+        }
+      }
+
+      const buildQuery = (withPhase34Columns: boolean) => {
+        const columns = withPhase34Columns
+          ? "id, token_code, display_token_code, pickup_at, status, total_amount, created_at, cafe_id"
+          : "id, token_code, status, total_amount, created_at, cafe_id";
+
+        let query = supabase
+          .from("orders")
+          .select(columns, { count: "exact" })
+          .eq("student_id", currentUserId);
+
+        if (filter === "active") {
+          query = query.in("status", [...ACTIVE_ORDER_STATUSES]);
+        } else if (filter === "collected") {
+          query = query.eq("status", "collected");
+        } else if (filter === "cancelled") {
+          query = query.eq("status", "cancelled");
+        } else if (refundOrderIds !== null) {
+          query = query.in("id", refundOrderIds);
+        }
+
+        return query
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + PAGE_SIZE - 1);
+      };
+
+      let res = await buildQuery(phase34ColumnsSupportedRef.current);
+
+      if (res.error && isMissingSchemaError(res.error) && phase34ColumnsSupportedRef.current) {
+        phase34ColumnsSupportedRef.current = false;
+        res = await buildQuery(false);
+      }
+
+      if (res.error) {
+        setError(res.error.message);
+        return;
+      }
+
+      const pageRows = (res.data ?? []) as unknown as OrderRow[];
+      const exactTotal = typeof res.count === "number" ? res.count : pageRows.length;
+
+      setTotalCount(exactTotal);
+      setOrders((prev) => {
+        if (!append) return pageRows;
+        const seen = new Set(prev.map((row) => row.id));
+        return [...prev, ...pageRows.filter((row) => !seen.has(row.id))];
+      });
+
+      await hydrateRelatedData(currentUserId, pageRows, append);
+    },
+    [supabase, hydrateRelatedData]
+  );
+
+  const initializePage = useCallback(async () => {
+    setLoading(true);
     setError("");
-
-    const supabase = createClient();
 
     const {
       data: { user },
@@ -87,347 +260,476 @@ export default function StudentOrdersPage() {
     } = await supabase.auth.getUser();
 
     if (userError || !user) {
-      router.replace("/login");
+      router.replace("/login?redirect=/student/orders");
       return;
     }
 
-    const { data: profile, error: profileError } =
-      await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
+    setEmail(user.email ?? "");
+    setUserId(user.id);
+
+    const { data: profileData, error: profileError } = await supabase
+      .from("profiles")
+      .select("role, full_name, username, is_frozen")
+      .eq("id", user.id)
+      .maybeSingle();
 
     if (profileError) {
       setError(profileError.message);
       setLoading(false);
-      setRefreshing(false);
       return;
     }
 
-    if (profile?.role !== "student") {
-      router.replace("/student");
+    if (profileData?.role === "shopkeeper") {
+      router.replace("/shopkeeper");
       return;
     }
 
-    const { data, error: ordersError } = await supabase
-      .from("orders")
-      .select(
-        "id, token_code, status, total_amount, created_at"
-      )
-      .eq("student_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (ordersError) {
-      setError(ordersError.message);
-    } else {
-      setOrders(
-        (data || []).filter((order) => order.status !== "cancelled")
-      );
+    if (profileData?.role === "admin") {
+      router.replace("/admin");
+      return;
     }
+
+    if (profileData?.role !== "student" || profileData.is_frozen === true) {
+      router.replace("/login");
+      return;
+    }
+
+    setProfile(profileData as StudentProfile);
+
+    await Promise.all([
+      detectRefundFilters(user.id),
+      fetchOrdersPage(user.id, "all", 0, false),
+    ]);
 
     setLoading(false);
-    setRefreshing(false);
-  }, [router]);
+  }, [router, supabase, detectRefundFilters, fetchOrdersPage]);
 
   useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+    const startTimer = window.setTimeout(() => {
+      void initializePage();
+    }, 0);
+    return () => window.clearTimeout(startTimer);
+  }, [initializePage]);
 
-  async function handleRefresh() {
-    if (refreshing) {
-      return;
-    }
-
+  async function handleFilterChange(nextFilter: OrderFilter) {
+    if (!userId || nextFilter === statusFilter) return;
+    setStatusFilter(nextFilter);
     setRefreshing(true);
-    await loadOrders();
+    await fetchOrdersPage(userId, nextFilter, 0, false);
+    setRefreshing(false);
   }
 
+  async function handleRefresh() {
+    if (!userId || refreshing) return;
+    setRefreshing(true);
+    await Promise.all([
+      detectRefundFilters(userId),
+      fetchOrdersPage(userId, statusFilter, 0, false),
+    ]);
+    setRefreshing(false);
+  }
+
+  async function handleLoadMore() {
+    if (!userId || loadingMore) return;
+    setLoadingMore(true);
+    await fetchOrdersPage(userId, statusFilter, orders.length, true);
+    setLoadingMore(false);
+  }
+
+  const normalizedSearch = search.trim().toLowerCase();
+
   const filteredOrders = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    if (!normalizedSearch) return orders;
 
     return orders.filter((order) => {
-      const matchesSearch =
-        !query ||
-        order.token_code
-          ?.toLowerCase()
-          .includes(query) ||
-        order.id
-          ?.toLowerCase()
-          .includes(query) ||
-        formatStatus(order.status)
-          .toLowerCase()
-          .includes(query);
+      const displayToken = getStudentDisplayToken(order).toLowerCase();
+      const rawToken = order.token_code?.toLowerCase() ?? "";
+      const id = order.id?.toLowerCase() ?? "";
+      const cafeName = cafesById[order.cafe_id]?.name?.toLowerCase() ?? "";
 
-      const matchesStatus =
-        statusFilter === "all" ||
-        order.status === statusFilter;
-
-      return matchesSearch && matchesStatus;
+      return (
+        displayToken.includes(normalizedSearch) ||
+        rawToken.includes(normalizedSearch) ||
+        id.includes(normalizedSearch) ||
+        cafeName.includes(normalizedSearch)
+      );
     });
-  }, [orders, search, statusFilter]);
+  }, [orders, normalizedSearch, cafesById]);
+
+  const hasMore = orders.length < totalCount;
+
+  const filterButtons: Array<{ key: OrderFilter; label: string }> = [
+    { key: "all", label: "All Orders" },
+    { key: "active", label: "Active" },
+    { key: "collected", label: "Collected" },
+    { key: "cancelled", label: "Cancelled" },
+    ...(refundFilterSupport.hasRefundPending
+      ? [{ key: "refund_pending" as const, label: "Refund Pending" }]
+      : []),
+    ...(refundFilterSupport.hasRefunded
+      ? [{ key: "refunded" as const, label: "Refunded" }]
+      : []),
+  ];
+
+  const isDatabaseTrulyEmpty =
+    statusFilter === "all" && totalCount === 0 && orders.length === 0 && !error;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900 sm:px-6">
-      <div className="mx-auto max-w-4xl">
-        {/* Header */}
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+    <main className="min-h-screen bg-brand-cream text-brand-chocolate">
+      <StudentHeader
+        username={profile?.username}
+        fullName={profile?.full_name}
+        email={email}
+        role="student"
+      />
+
+      {/* Page Header */}
+      <section className="border-b border-brand-cream-deep bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 sm:flex-row sm:items-end sm:justify-between lg:px-8">
           <div>
-            <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-700">
-              Student
+            <span className="inline-flex rounded-full bg-brand-yellow/30 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-brand-chocolate">
+              Purchase &amp; Order History
             </span>
 
-            <h1 className="mt-3 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+            <h1 className="mt-3 text-3xl font-black tracking-tight text-brand-chocolate sm:text-4xl">
               My Orders
             </h1>
 
-            <p className="mt-3 text-sm leading-6 text-slate-500 sm:text-base">
-              View your active and completed order history and current order status.
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-brand-chocolate-soft sm:text-base">
+              Browse all active, collected, and cancelled orders with payment
+              and refund status.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <button
               type="button"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => void handleRefresh()}
+              disabled={refreshing || loading}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-brand-chocolate/20 bg-brand-cream px-4 py-2.5 text-sm font-bold text-brand-chocolate transition hover:border-brand-chocolate hover:bg-brand-cream-deep disabled:cursor-not-allowed disabled:opacity-60"
             >
               {refreshing && (
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" />
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-cream-deep border-t-brand-red" />
               )}
-
               {refreshing ? "Refreshing..." : "Refresh"}
             </button>
 
             <Link
               href="/student"
-              className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-red px-5 py-2.5 text-sm font-bold text-white transition hover:bg-brand-red-dark"
             >
               Dashboard
             </Link>
           </div>
         </div>
+      </section>
 
-        {/* Error */}
+      <div className="mx-auto max-w-6xl px-5 py-8 sm:py-10 lg:px-8">
         {error && (
           <div
             role="alert"
-            className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5"
+            className="mb-6 rounded-2xl border border-brand-red/30 bg-red-50 p-5 text-sm text-brand-red-dark"
           >
-            <p className="font-bold text-red-800">
-              Unable to load your orders
-            </p>
-
-            <p className="mt-1 text-sm leading-6 text-red-700">
-              {error}
-            </p>
+            <p className="font-extrabold">Unable to load your orders</p>
+            <p className="mt-1 leading-6">{error}</p>
           </div>
         )}
 
-        {/* Loading */}
         {loading ? (
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
-            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-emerald-600" />
-
-            <p className="mt-4 text-sm font-medium text-slate-500">
-              Loading your orders...
+          <div className="rounded-3xl border border-brand-chocolate/10 bg-white p-12 text-center shadow-sm">
+            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-brand-cream-deep border-t-brand-red" />
+            <p className="mt-4 text-sm font-bold text-brand-chocolate-soft">
+              Loading your order history...
             </p>
           </div>
-        ) : orders.length === 0 ? (
-          /* Empty State */
-          <div className="mt-8 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm sm:p-10">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-100 text-5xl">
-              📦
+        ) : isDatabaseTrulyEmpty ? (
+          <div className="rounded-3xl border border-brand-chocolate/10 bg-white p-10 text-center shadow-sm sm:p-12">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-cream-deep text-xs font-black uppercase tracking-wider text-brand-red">
+              Orders
             </div>
-
-            <h2 className="mt-6 text-2xl font-black tracking-tight text-slate-950">
+            <h2 className="mt-5 text-2xl font-black text-brand-chocolate">
               No orders yet
             </h2>
-
-            <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-500">
-              Your order history will appear here after you place your
-              first order.
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-brand-chocolate-soft">
+              Your complete order history — including collected and cancelled
+              orders — will appear here after you place your first order.
             </p>
-
-            <Link
-              href="/menu"
-              className="mt-7 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-emerald-700"
-            >
-              Browse Menu
-              <span aria-hidden="true">→</span>
-            </Link>
+            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link
+                href="/menu"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-red px-6 py-3 text-sm font-extrabold text-white transition hover:bg-brand-red-dark"
+              >
+                Browse Menu
+                <span aria-hidden="true">→</span>
+              </Link>
+              <Link
+                href="/cafes"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-brand-chocolate/20 bg-brand-cream px-6 py-3 text-sm font-bold text-brand-chocolate transition hover:border-brand-chocolate hover:bg-brand-cream-deep"
+              >
+                Explore Cafes
+              </Link>
+            </div>
           </div>
         ) : (
           <>
-            {/* Search and Filter */}
-            <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="grid gap-4 md:grid-cols-[1fr_220px]">
-                <div>
-                  <label
-                    htmlFor="orderSearch"
-                    className="mb-2 block text-sm font-bold text-slate-700"
-                  >
-                    Search Orders
-                  </label>
+            {/* Filters & Search */}
+            <section className="rounded-3xl border border-brand-chocolate/10 bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex flex-wrap gap-2">
+                {filterButtons.map((btn) => {
+                  const active = statusFilter === btn.key;
+                  return (
+                    <button
+                      key={btn.key}
+                      type="button"
+                      onClick={() => void handleFilterChange(btn.key)}
+                      disabled={refreshing}
+                      className={`min-h-10 rounded-full px-4 py-2 text-xs font-extrabold transition ${
+                        active
+                          ? "bg-brand-red text-white shadow-sm"
+                          : "border border-brand-chocolate/15 bg-brand-cream text-brand-chocolate hover:border-brand-red hover:text-brand-red"
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  );
+                })}
+              </div>
 
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label
+                    htmlFor="orderHistorySearch"
+                    className="mb-2 block text-xs font-extrabold uppercase tracking-wider text-brand-chocolate-soft"
+                  >
+                    Search loaded orders
+                  </label>
                   <input
-                    id="orderSearch"
+                    id="orderHistorySearch"
                     type="text"
                     value={search}
-                    onChange={(event) =>
-                      setSearch(event.target.value)
-                    }
-                    placeholder="Token code / Order ID / Status"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search by token, order ID, or cafe name"
+                    className="w-full rounded-xl border border-brand-chocolate/20 bg-brand-cream/40 px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:bg-white focus:ring-4 focus:ring-brand-yellow/25"
                   />
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="statusFilter"
-                    className="mb-2 block text-sm font-bold text-slate-700"
-                  >
-                    Filter by Status
-                  </label>
-
-                  <select
-                    id="statusFilter"
-                    value={statusFilter}
-                    onChange={(event) =>
-                      setStatusFilter(event.target.value)
-                    }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
-                  >
-                    <option value="all">
-                      All Orders
-                    </option>
-
-                    <option value="payment_pending">
-                      Payment Pending
-                    </option>
-
-                    <option value="confirmed">
-                      Confirmed
-                    </option>
-
-                    <option value="preparing">
-                      Preparing
-                    </option>
-
-                    <option value="ready">
-                      Ready for Pickup
-                    </option>
-
-                    <option value="collected">
-                      Collected
-                    </option>
-
-                  </select>
-                </div>
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-slate-500">
-                  Showing{" "}
-                  <span className="font-bold text-slate-700">
-                    {filteredOrders.length}
-                  </span>{" "}
-                  of{" "}
-                  <span className="font-bold text-slate-700">
-                    {orders.length}
-                  </span>{" "}
-                  orders
-                </p>
-
-                {(search.trim() ||
-                  statusFilter !== "all") && (
+                {search.trim() && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearch("");
-                      setStatusFilter("all");
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                    onClick={() => setSearch("")}
+                    className="min-h-11 rounded-xl border border-brand-chocolate/20 bg-white px-5 py-3 text-sm font-bold text-brand-chocolate transition hover:bg-brand-cream"
                   >
-                    Clear Filters
+                    Clear Search
                   </button>
                 )}
               </div>
-            </div>
 
-            {/* Order List */}
-            {filteredOrders.length === 0 ? (
-              <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-3xl">
-                  🔎
-                </div>
-
-                <h2 className="mt-5 text-xl font-black text-slate-950">
-                  No matching orders
-                </h2>
-
-                <p className="mt-2 text-sm leading-6 text-slate-500">
-                  Search or status filter অনুযায়ী কোনো order পাওয়া যায়নি।
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-brand-chocolate-soft">
+                <p>
+                  Showing{" "}
+                  <span className="font-extrabold text-brand-chocolate">
+                    {filteredOrders.length}
+                  </span>{" "}
+                  {normalizedSearch
+                    ? `matching (${orders.length} of ${totalCount} loaded)`
+                    : `of ${totalCount}`}{" "}
+                  {totalCount === 1 ? "order" : "orders"}
                 </p>
+
+                {normalizedSearch && hasMore && (
+                  <p className="font-semibold text-brand-red">
+                    Load more orders below to search older records.
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* Order History List */}
+            {orders.length === 0 ? (
+              <div className="mt-6 rounded-3xl border border-brand-chocolate/10 bg-white p-10 text-center shadow-sm">
+                <h2 className="text-xl font-black text-brand-chocolate">
+                  No orders match this filter
+                </h2>
+                <p className="mt-2 text-sm text-brand-chocolate-soft">
+                  Try switching back to All Orders or browse the menu to place a
+                  new order.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleFilterChange("all")}
+                    className="min-h-11 rounded-xl bg-brand-chocolate px-5 py-2.5 text-sm font-bold text-brand-cream transition hover:bg-brand-red"
+                  >
+                    Show All Orders
+                  </button>
+                  <Link
+                    href="/menu"
+                    className="inline-flex min-h-11 items-center rounded-xl border border-brand-chocolate/20 bg-brand-cream px-5 py-2.5 text-sm font-bold text-brand-chocolate hover:bg-brand-cream-deep"
+                  >
+                    Browse Menu
+                  </Link>
+                </div>
+              </div>
+            ) : filteredOrders.length === 0 ? (
+              <div className="mt-6 rounded-3xl border border-brand-chocolate/10 bg-white p-10 text-center shadow-sm">
+                <h2 className="text-xl font-black text-brand-chocolate">
+                  No matching orders found
+                </h2>
+                <p className="mt-2 text-sm text-brand-chocolate-soft">
+                  No loaded order matched &ldquo;{search.trim()}&rdquo;.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="min-h-11 rounded-xl bg-brand-red px-5 py-2.5 text-sm font-bold text-white transition hover:bg-brand-red-dark"
+                  >
+                    Clear Search
+                  </button>
+                  {hasMore && (
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadMore()}
+                      disabled={loadingMore}
+                      className="min-h-11 rounded-xl border border-brand-chocolate/20 bg-brand-cream px-5 py-2.5 text-sm font-bold text-brand-chocolate hover:bg-brand-cream-deep disabled:opacity-60"
+                    >
+                      {loadingMore ? "Loading..." : "Load More Orders"}
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="mt-6 space-y-4">
-                {filteredOrders.map((order) => (
-                  <article
-                    key={order.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:shadow-md sm:p-6"
-                  >
-                    <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                      {/* Order Info */}
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <p className="text-xl font-black tracking-tight text-slate-950">
-                            {order.token_code}
-                          </p>
+                {filteredOrders.map((order) => {
+                  const cafe = cafesById[order.cafe_id];
+                  const payments = paymentsByOrderId[order.id] ?? [];
+                  const totalAmount = Number(order.total_amount || 0);
+                  const { paymentBadge, refundBadge } = getPaymentSummary(
+                    totalAmount,
+                    payments
+                  );
+                  const displayToken = getStudentDisplayToken(order);
+                  const orderDate = formatDhakaDateTime(order.created_at);
+                  const showPickupDate =
+                    Boolean(order.pickup_at) &&
+                    formatDhakaDate(order.pickup_at) !==
+                      formatDhakaDate(order.created_at);
 
-                          <span
-                            className={`rounded-full border px-3 py-1 text-xs font-bold ${getStatusClasses(
-                              order.status
-                            )}`}
-                          >
-                            {formatStatus(order.status)}
-                          </span>
+                  return (
+                    <article
+                      key={order.id}
+                      className="rounded-3xl border border-brand-chocolate/10 bg-white p-5 shadow-sm transition hover:border-brand-yellow hover:shadow-md sm:p-6"
+                    >
+                      <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="flex min-w-0 items-start gap-3.5">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-brand-cream-deep bg-brand-cream">
+                            {cafe?.logo_url ? (
+                              <img
+                                src={cafe.logo_url}
+                                alt={`${cafe.name} logo`}
+                                className="h-full w-full object-contain p-1.5"
+                              />
+                            ) : (
+                              <span className="text-[10px] font-black uppercase text-brand-chocolate-soft">
+                                Cafe
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-xl font-black tracking-tight text-brand-chocolate">
+                                {displayToken}
+                              </p>
+
+                              <span
+                                className={`rounded-full border px-3 py-0.5 text-xs font-extrabold ${getStudentOrderStatusBadgeClass(
+                                  order.status
+                                )}`}
+                              >
+                                {formatStudentOrderStatus(order.status)}
+                              </span>
+
+                              {paymentBadge && (
+                                <span
+                                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${paymentBadge.className}`}
+                                >
+                                  {paymentBadge.label}
+                                </span>
+                              )}
+
+                              {refundBadge && (
+                                <span
+                                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${refundBadge.className}`}
+                                >
+                                  {refundBadge.label}
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="mt-1 text-sm font-bold text-brand-chocolate-soft">
+                              {cafe?.name ?? "DIU Cafe"}
+                            </p>
+
+                            <p className="mt-1 text-xs text-brand-chocolate-soft/85">
+                              Ordered: {orderDate}
+                              {showPickupDate && order.pickup_at
+                                ? ` · Pickup: ${formatDhakaDateTime(order.pickup_at)}`
+                                : ""}
+                            </p>
+                          </div>
                         </div>
 
-                        <p className="mt-2 text-xs text-slate-500 sm:text-sm">
-                          {new Date(
-                            order.created_at
-                          ).toLocaleString()}
-                        </p>
-                      </div>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center lg:shrink-0">
+                          <div className="rounded-2xl bg-brand-cream px-4 py-2.5 text-left sm:text-right">
+                            <p className="text-[11px] font-semibold text-brand-chocolate-soft">
+                              Total Amount
+                            </p>
+                            <p className="mt-0.5 text-lg font-black text-brand-chocolate">
+                              ৳{totalAmount.toFixed(2)}
+                            </p>
+                          </div>
 
-                      {/* Order Actions */}
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <div className="rounded-xl bg-slate-50 px-4 py-2.5 text-left sm:text-right">
-                          <p className="text-[11px] font-medium text-slate-400">
-                            Order Total
-                          </p>
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                            {order.status === "collected" && (
+                              <QuickReorderButton
+                                orderId={order.id}
+                                cafeId={order.cafe_id}
+                              />
+                            )}
 
-                          <p className="mt-0.5 text-lg font-black text-slate-950">
-                            ৳
-                            {Number(
-                              order.total_amount
-                            ).toFixed(2)}
-                          </p>
+                            <Link
+                              href={`/order/${encodeURIComponent(order.id)}`}
+                              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-chocolate px-5 py-2.5 text-sm font-bold text-brand-cream transition hover:bg-brand-red"
+                            >
+                              View Details &amp; Receipt
+                              <span aria-hidden="true">→</span>
+                            </Link>
+                          </div>
                         </div>
-
-                        <Link
-                          href={`/order/${order.id}`}
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                        >
-                          View Order
-                          <span aria-hidden="true">→</span>
-                        </Link>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Pagination / Load More */}
+            {hasMore && (
+              <div className="mt-8 flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleLoadMore()}
+                  disabled={loadingMore}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-brand-chocolate/20 bg-white px-7 py-3 text-sm font-extrabold text-brand-chocolate shadow-sm transition hover:border-brand-red hover:text-brand-red disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {loadingMore && (
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-cream-deep border-t-brand-red" />
+                  )}
+                  {loadingMore
+                    ? "Loading older orders..."
+                    : `Load More Orders (${totalCount - orders.length} remaining)`}
+                </button>
               </div>
             )}
           </>

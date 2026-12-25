@@ -3,6 +3,7 @@ import {
   calculateDiscountedPrice,
   clampDiscountPercentage,
 } from "@/lib/categories";
+import FavoriteFoodButton from "@/components/student/FavoriteFoodButton";
 
 type FoodCardProps = {
   id: string;
@@ -53,8 +54,12 @@ export default function FoodCard({
           </div>
         )}
 
+        <div className="absolute right-3 top-3 z-10">
+          <FavoriteFoodButton menuItemId={id} foodName={name} />
+        </div>
+
         <span
-          className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-sm ${
+          className={`absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-sm ${
             available
               ? "bg-brand-yellow text-brand-chocolate"
               : "bg-brand-chocolate text-brand-cream"

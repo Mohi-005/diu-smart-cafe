@@ -171,7 +171,7 @@ export default function StudentRatingForm({
   if (dismissed || loading) {
     if (dismissed) return null;
     return (
-      <section className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 p-6">
+      <section className="mt-8 rounded-2xl border border-brand-yellow/60 bg-amber-50 p-6">
         <p className="font-bold text-amber-800">Loading review form...</p>
       </section>
     );
@@ -196,18 +196,18 @@ export default function StudentRatingForm({
   );
 
   return (
-    <section className="mt-8 rounded-2xl border border-amber-200 bg-white p-6 shadow-sm">
+    <section className="mt-8 rounded-2xl border border-brand-yellow/60 bg-white p-6 shadow-sm">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-amber-600">
             Optional Review
           </p>
 
-          <h2 className="mt-1.5 text-2xl font-black text-slate-950">
+          <h2 className="mt-1.5 text-2xl font-black text-brand-chocolate">
             Rate your collected food
           </h2>
 
-          <p className="mt-2 text-sm leading-6 text-slate-500">
+          <p className="mt-2 text-sm leading-6 text-brand-chocolate-soft">
             Ratings are optional (1–5 stars). Written comments are optional and
             kept private for Admin review only.
           </p>
@@ -218,7 +218,7 @@ export default function StudentRatingForm({
             type="button"
             onClick={handleSkip}
             aria-label="Close review form"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg font-bold text-brand-chocolate-soft transition hover:bg-slate-50 hover:text-slate-900"
           >
             ×
           </button>
@@ -232,7 +232,7 @@ export default function StudentRatingForm({
             className="rounded-2xl border border-slate-200 p-5"
           >
             <div className="flex items-center justify-between gap-3">
-              <h3 className="font-bold text-slate-950">{item.food_name}</h3>
+              <h3 className="font-bold text-brand-chocolate">{item.food_name}</h3>
               {item.submitted && item.rating !== null && (
                 <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
                   Rated ★ {item.rating}/5
@@ -252,7 +252,7 @@ export default function StudentRatingForm({
                       }
                       className={`h-10 w-10 rounded-xl text-lg font-black transition ${
                         item.draftRating !== null && value <= item.draftRating
-                          ? "bg-amber-500 text-white"
+                          ? "bg-brand-yellow text-brand-chocolate"
                           : "border border-slate-300 bg-white text-slate-400 hover:bg-amber-50 hover:text-amber-500"
                       }`}
                       aria-label={`Rate ${item.food_name} ${value} out of 5`}

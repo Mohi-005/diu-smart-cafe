@@ -50,20 +50,25 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-5 py-12 text-slate-900">
+    <main className="min-h-screen bg-brand-cream px-5 py-12 text-brand-chocolate">
       <div className="mx-auto max-w-md">
         <div className="mb-8 text-center">
-          <Link href="/" className="text-2xl font-black text-slate-950">
-            DIU <span className="text-emerald-600">Smart Cafe</span>
+          <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black text-brand-chocolate">
+            <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-red text-sm font-black text-brand-yellow shadow-sm">
+              D
+            </span>
+            <span>
+              DIU <span className="text-brand-red">Smart Cafe</span>
+            </span>
           </Link>
-          <p className="mt-2 text-sm text-slate-500">Account Recovery</p>
+          <p className="mt-2 text-sm text-brand-chocolate-soft">Account Recovery</p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
-          <h1 className="text-2xl font-black tracking-tight text-slate-950">
+        <div className="rounded-3xl border border-brand-chocolate/10 bg-white p-7 shadow-xl shadow-brand-chocolate/10 sm:p-8">
+          <h1 className="text-2xl font-black tracking-tight text-brand-chocolate">
             Forgot password?
           </h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500">
+          <p className="mt-2 text-sm leading-6 text-brand-chocolate-soft">
             Enter your registered email for your Student, Shopkeeper, or Admin
             account. We will send a secure link to reset your password without
             changing your role or data.
@@ -83,7 +88,7 @@ export default function ForgotPasswordPage() {
               <div>
                 <label
                   htmlFor="recovery-email"
-                  className="mb-2 block text-sm font-bold text-slate-700"
+                  className="mb-2 block text-sm font-bold text-brand-chocolate"
                 >
                   Email Address
                 </label>
@@ -98,12 +103,12 @@ export default function ForgotPasswordPage() {
                     setErrorMessage("");
                   }}
                   placeholder="your@email.com"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                  className="w-full rounded-xl border border-brand-chocolate/20 bg-white px-4 py-3 text-sm text-brand-chocolate outline-none transition placeholder:text-brand-chocolate-soft/60 focus:border-brand-red focus:ring-4 focus:ring-brand-yellow/25"
                 />
               </div>
 
               {errorMessage && (
-                <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <div className="rounded-xl border border-brand-red/30 bg-red-50 p-4 text-sm text-brand-red-dark">
                   {errorMessage}
                 </div>
               )}
@@ -111,18 +116,18 @@ export default function ForgotPasswordPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-xl bg-brand-red px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? "Sending recovery link..." : "Send Reset Link"}
               </button>
             </form>
           )}
 
-          <div className="mt-6 border-t border-slate-200 pt-5 text-center text-sm text-slate-500">
+          <div className="mt-6 border-t border-brand-cream-deep pt-5 text-center text-sm text-brand-chocolate-soft">
             Remembered your password?{" "}
             <Link
               href="/login"
-              className="font-bold text-emerald-600 hover:text-emerald-700"
+              className="font-bold text-brand-red hover:text-brand-red-dark"
             >
               Back to Login
             </Link>

@@ -207,16 +207,16 @@ export default function AdvancePaymentForm({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="rounded-2xl border border-brand-chocolate/10 bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
+          <p className="text-sm font-bold uppercase tracking-wider text-brand-red">
             {orderType === "instant"
               ? "Instant Buy Payment"
               : "Advance Payment"}
           </p>
 
-          <h3 className="mt-1 text-2xl font-black text-slate-950">
+          <h3 className="mt-1 text-2xl font-black text-brand-chocolate">
             ৳{safeAmount.toFixed(2)}
           </h3>
         </div>
@@ -320,7 +320,7 @@ export default function AdvancePaymentForm({
               </div>
             </div>
 
-            <p className="mt-3 text-xs leading-5 text-slate-500">
+            <p className="mt-3 text-xs leading-5 text-brand-chocolate-soft">
               1.85% cash-out fee is calculated on the final discounted payment amount, not the original menu price. The cafe receives the full food/payment amount.
             </p>
           </div>
@@ -366,17 +366,17 @@ export default function AdvancePaymentForm({
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-            <p className="text-sm font-bold uppercase tracking-wider text-slate-500">
+            <p className="text-sm font-bold uppercase tracking-wider text-brand-chocolate-soft">
               Send Money To
             </p>
 
-            <p className="mt-2 break-all text-2xl font-black text-slate-950">
+            <p className="mt-2 break-all text-2xl font-black text-brand-chocolate">
               {bkashNumber ||
                 "bKash number unavailable"}
             </p>
 
             {bkashNumber ? (
-              <p className="mt-2 text-xs leading-5 text-slate-500">
+              <p className="mt-2 text-xs leading-5 text-brand-chocolate-soft">
                 Send exactly ৳
                 {bkashTotalPayable.toFixed(2)}
                 {" "}
@@ -408,7 +408,7 @@ export default function AdvancePaymentForm({
               className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-pink-500 focus:ring-4 focus:ring-pink-100"
             />
 
-            <p className="mt-2 text-xs leading-5 text-slate-500">
+            <p className="mt-2 text-xs leading-5 text-brand-chocolate-soft">
               Payment করার পরে bKash থেকে পাওয়া Transaction ID এখানে লিখুন।
             </p>
           </div>
@@ -462,7 +462,7 @@ export default function AdvancePaymentForm({
             !bkashNumber
           )
         }
-        className="mt-6 w-full rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-6 w-full rounded-xl bg-brand-red px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting
           ? "Submitting payment..."
