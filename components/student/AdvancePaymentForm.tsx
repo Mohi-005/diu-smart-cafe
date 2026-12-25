@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 type OrderType = "preorder" | "instant";
@@ -12,6 +13,7 @@ type AdvancePaymentFormProps = {
   orderType?: OrderType;
   bkashNumber?: string | null;
   cashoutFeePercentage?: number;
+  displayToken?: string | null;
 };
 
 type PaymentResult = {
@@ -30,7 +32,9 @@ export default function AdvancePaymentForm({
   orderType = "preorder",
   bkashNumber = null,
   cashoutFeePercentage = 1.85,
+  displayToken = null,
 }: AdvancePaymentFormProps) {
+  const router = useRouter();
   const supabase = createClient();
 
   const [paymentMethod, setPaymentMethod] =
@@ -137,7 +141,7 @@ export default function AdvancePaymentForm({
 
     if (paymentMethod === "cash") {
       setMessage(
-        "Cash payment request submitted. Waiting for shopkeeper verification before your order is confirmed."
+        "Cash payment recorded as paid and your Instant Buy order is confirmed immediately."
       );
     } else {
       const feeText =
@@ -158,15 +162,19 @@ export default function AdvancePaymentForm({
         `${
           orderType === "instant"
             ? "Full bKash payment submitted successfully."
-            : "Advance bKash payment submitted successfully."
-        }${feeText}${chargedText} Manual TrxID submissions are not gateway-verified and remain pending until verified by the shopkeeper.`
+            : "Advance bKash payment submitted."
+        }${feeText}${chargedText} ${
+          orderType === "instant"
+            ? "Waiting for the shopkeeper to start preparing and confirm your payment."
+            : "Waiting for the shopkeeper to start preparing and confirm your payment. You may cancel within 5 minutes while the cancellation window is active."
+        }`
       );
     }
 
     setTimeout(() => {
-      window.location.href =
-        `/order/${orderId}`;
-    }, 1600);
+      router.push(`/order/${encodeURIComponent(orderId)}`);
+      router.refresh();
+    }, 1200);
 
     setSubmitting(false);
   }
@@ -176,29 +184,41 @@ export default function AdvancePaymentForm({
     paymentStatus === "submitted"
   ) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+      <div className="rounded-2xl border border-[#F2E2CC] bg-[#FFF8ED] p-5">
         {paymentStatus === "paid" ? (
           <>
-            <p className="font-bold text-emerald-700">
-              Payment Verified ✓
+            <p className="font-black text-emerald-700">
+              Payment Completed ✓
             </p>
 
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            {displayToken && (
+              <p className="mt-1 text-xs font-black text-[#B93622]">
+                Token: {displayToken}
+              </p>
+            )}
+
+            <p className="mt-2 text-sm leading-6 text-[#6B4232]">
               {orderType === "instant"
                 ? "Your full payment has been completed and the Instant Buy order is confirmed."
-                : "Your payment has already been verified."}
+                : "Your advance payment has been confirmed."}
             </p>
           </>
         ) : (
           <>
-            <p className="font-bold text-amber-700">
-              Payment Verification Pending
+            <p className="font-black text-amber-800">
+              Payment Submitted — Awaiting Preparation
             </p>
 
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            {displayToken && (
+              <p className="mt-1 text-xs font-black text-[#B93622]">
+                Token: {displayToken}
+              </p>
+            )}
+
+            <p className="mt-2 text-sm leading-6 text-[#6B4232]">
               {orderType === "instant"
-                ? "Your full payment has been submitted and is waiting for shopkeeper verification."
-                : "Your advance payment has been submitted and is waiting for shopkeeper verification."}
+                ? "Your full bKash payment reference has been submitted and is waiting for the shopkeeper to start preparing and confirm your order."
+                : "Your advance bKash payment has been submitted. It will be confirmed when the shopkeeper starts preparing your order. You may cancel within 5 minutes on the Order Details page."}
             </p>
           </>
         )}
@@ -207,7 +227,7 @@ export default function AdvancePaymentForm({
   }
 
   return (
-    <div className="rounded-2xl border border-brand-chocolate/10 bg-white p-5 shadow-sm">
+    <div className="rounded-2xl border border-[#F2E2CC] bg-[#FFFBF6] p-5 shadow-sm">
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm font-bold uppercase tracking-wider text-brand-red">
@@ -239,7 +259,7 @@ export default function AdvancePaymentForm({
       )}
 
       <div className="mt-6">
-        <p className="mb-3 text-sm font-bold text-slate-700">
+        <p className="mb-3 text-sm font-bold text-[#3A1F16]">
           Payment Method
         </p>
 
@@ -253,7 +273,7 @@ export default function AdvancePaymentForm({
             className={`rounded-xl border px-4 py-3 text-sm font-bold transition ${
               paymentMethod === "bkash"
                 ? "border-pink-500 bg-pink-50 text-pink-700"
-                : "border-slate-300 bg-white text-slate-700"
+                : "border-[#E7D4BA] bg-white text-[#3A1F16]"
             }`}
           >
             bKash
@@ -269,7 +289,7 @@ export default function AdvancePaymentForm({
               className={`rounded-xl border px-4 py-3 text-sm font-bold transition ${
                 paymentMethod === "cash"
                   ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                  : "border-slate-300 bg-white text-slate-700"
+                  : "border-[#E7D4BA] bg-white text-[#3A1F16]"
               }`}
             >
               Cash
@@ -287,17 +307,17 @@ export default function AdvancePaymentForm({
 
             <div className="mt-4 space-y-3">
               <div className="flex items-center justify-between gap-4">
-                <span className="text-sm text-slate-600">
+                <span className="text-sm text-[#6B4232]">
                   Food / Payment Amount
                 </span>
 
-                <span className="font-bold text-slate-900">
+                <span className="font-bold text-[#3A1F16]">
                   ৳{safeAmount.toFixed(2)}
                 </span>
               </div>
 
               <div className="flex items-center justify-between gap-4">
-                <span className="text-sm text-slate-600">
+                <span className="text-sm text-[#6B4232]">
                   Cash-out Fee (
                   {safeCashoutFeePercentage.toFixed(2)}%)
                 </span>
@@ -309,7 +329,7 @@ export default function AdvancePaymentForm({
 
               <div className="border-t border-pink-200 pt-3">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="font-bold text-slate-900">
+                  <span className="font-bold text-[#3A1F16]">
                     Total Payable via bKash
                   </span>
 
@@ -330,7 +350,7 @@ export default function AdvancePaymentForm({
               How to pay with bKash
             </p>
 
-            <div className="mt-4 space-y-3 text-sm leading-6 text-slate-700">
+            <div className="mt-4 space-y-3 text-sm leading-6 text-[#3A1F16]">
               <p>
                 <span className="font-black text-pink-700">
                   1.
@@ -365,7 +385,7 @@ export default function AdvancePaymentForm({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+          <div className="rounded-2xl border border-[#F2E2CC] bg-[#FFF8ED] p-5">
             <p className="text-sm font-bold uppercase tracking-wider text-brand-chocolate-soft">
               Send Money To
             </p>
@@ -380,7 +400,7 @@ export default function AdvancePaymentForm({
                 Send exactly ৳
                 {bkashTotalPayable.toFixed(2)}
                 {" "}
-                to this number. Keep the transaction ID until your payment is verified.
+                to this number. Keep the transaction ID until the shopkeeper starts preparing your order.
               </p>
             ) : (
               <p className="mt-2 text-xs leading-5 text-red-600">
@@ -392,7 +412,7 @@ export default function AdvancePaymentForm({
           <div>
             <label
               htmlFor="transactionId"
-              className="mb-2 block text-sm font-bold text-slate-700"
+              className="mb-2 block text-sm font-bold text-[#3A1F16]"
             >
               bKash Transaction ID
             </label>
@@ -405,7 +425,7 @@ export default function AdvancePaymentForm({
                 setTransactionId(event.target.value)
               }
               placeholder="Enter bKash TrxID"
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none transition focus:border-pink-500 focus:ring-4 focus:ring-pink-100"
+              className="w-full rounded-xl border border-[#E7D4BA] bg-white px-4 py-3 text-sm outline-none transition focus:border-pink-500 focus:ring-4 focus:ring-pink-100"
             />
 
             <p className="mt-2 text-xs leading-5 text-brand-chocolate-soft">
@@ -417,23 +437,26 @@ export default function AdvancePaymentForm({
 
       {paymentMethod === "cash" &&
         orderType === "instant" && (
-          <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-            <p className="text-sm leading-6 text-amber-800">
-              Cash payment select করলে request pending verification হিসেবে জমা হবে। Shopkeeper cash গ্রহণ করে verify করলে order confirmed হবে।
+          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <p className="text-sm font-bold text-emerald-900">
+              Instant Cash Payment
+            </p>
+            <p className="mt-1 text-sm leading-6 text-emerald-800">
+              Please hand the cash to the shopkeeper. Instant Buy Cash payments are marked paid and confirmed immediately without a pending verification step.
             </p>
 
-            <div className="mt-3 border-t border-amber-200 pt-3">
+            <div className="mt-3 border-t border-emerald-200 pt-3">
               <div className="flex items-center justify-between gap-4">
-                <span className="text-sm text-amber-700">
+                <span className="text-sm text-emerald-800">
                   Total Payable
                 </span>
 
-                <span className="font-black text-amber-900">
+                <span className="font-black text-emerald-950">
                   ৳{safeAmount.toFixed(2)}
                 </span>
               </div>
 
-              <p className="mt-1 text-xs text-amber-700">
+              <p className="mt-1 text-xs text-emerald-800/85">
                 Cash payment-এর জন্য কোনো bKash cash-out fee নেই।
               </p>
             </div>
@@ -462,7 +485,7 @@ export default function AdvancePaymentForm({
             !bkashNumber
           )
         }
-        className="mt-6 w-full rounded-xl bg-brand-red px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-6 w-full rounded-xl bg-[#B93622] px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-[#9F1D20] disabled:cursor-not-allowed disabled:opacity-60"
       >
         {submitting
           ? "Submitting payment..."

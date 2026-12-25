@@ -240,33 +240,7 @@ export default async function Home() {
       {/* 2. On The Menu Ticker (immediately below Hero) */}
       <FoodMarquee items={marqueeItems} />
 
-      {/* 3. Pre-order Message */}
-      <section className="bg-brand-red px-5 py-10 text-white lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 md:flex-row md:items-center">
-          <div className="max-w-2xl">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-brand-yellow">
-              Pre-order before the break rush
-            </p>
-            <h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
-              Order from class. Pick up hot food without waiting in line.
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-white/90 sm:text-base">
-              Browse cafes and add items to your cart as a guest — you only need
-              to log in or register when you proceed to checkout.
-            </p>
-          </div>
-
-          <Link
-            href="/menu"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-brand-yellow px-6 py-3.5 text-sm font-black text-brand-chocolate shadow-md transition hover:bg-[#ffca45]"
-          >
-            Start Ordering
-            <span aria-hidden="true">→</span>
-          </Link>
-        </div>
-      </section>
-
-      {/* 4. Real Popular Food Items */}
+      {/* 3. Real Popular Food Items */}
       <section id="menu" className="scroll-mt-20 bg-brand-cream">
         <div className="mx-auto max-w-7xl px-5 py-16 sm:py-20 lg:px-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">

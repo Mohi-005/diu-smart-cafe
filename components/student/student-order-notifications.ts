@@ -1,3 +1,5 @@
+import { formatPublicDisplayToken } from "@/lib/display-token";
+
 export const ORDER_NOTIFICATION_DURATION_MS = 3500;
 export const ORDER_NOTIFICATION_GAP_MS = 180;
 export const ORDER_NOTIFICATION_POLL_MS = 8000;
@@ -36,10 +38,12 @@ export type TransitionEvaluationResult = {
 };
 
 export function resolveOrderDisplayToken(order: {
-  token_code: string;
+  token_code?: string | null;
   display_token_code?: string | null;
+  token_prefix_snapshot?: string | null;
+  token_sequence?: number | null;
 }): string {
-  return order.display_token_code?.trim() || order.token_code;
+  return formatPublicDisplayToken(order);
 }
 
 export function buildNotificationKey(

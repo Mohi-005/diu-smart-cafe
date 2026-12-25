@@ -2,20 +2,22 @@ import { NextResponse } from "next/server";
 import { createClient as createServerClient } from "@/lib/supabase/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { isMissingSchemaError } from "@/lib/categories";
-import type {
-  CafePrintInfo,
-  OrderLineItem,
-  PendingVerificationPayment,
-  ShopkeeperQueueOrder,
+import {
+  type CafePrintInfo,
+  type OrderLineItem,
+  type PendingVerificationPayment,
+  type ShopkeeperQueueOrder,
+  deriveOrderLifecycleStage,
 } from "@/lib/shopkeeper-types";
 
 type OrderAction =
   | "prepare"
+  | "cancel_pending"
   | "ready"
   | "remaining"
-  | "collect"
-  | "verify"
-  | "reject";
+  | "confirm_remaining"
+  | "reject_remaining"
+  | "collect";
 
 type OrderActionBody = {
   action?: OrderAction;
@@ -55,6 +57,10 @@ type RawOrderRow = {
   total_amount: number | string;
   created_at: string;
   cancellation_deadline_at: string | null;
+  cancellation_reason?: string | null;
+  remaining_payment_requested_at?: string | null;
+  fully_paid_at?: string | null;
+  bill_slip_ready_at?: string | null;
 };
 
 type RawPaymentRow = {
@@ -68,6 +74,8 @@ type RawPaymentRow = {
   payment_method: string | null;
   transaction_id: string | null;
   submitted_at?: string | null;
+  verified_at?: string | null;
+  refund_status?: string | null;
   created_at: string;
 };
 
@@ -157,6 +165,7 @@ async function loadShopkeeperPayload(userId: string, role: string) {
 
   let phase34Ready = true;
   let phase35Ready = true;
+  let phase38Ready = true;
 
   // 1. Find authorized cafe(s)
   let cafeQueryExtended = serviceSupabase
@@ -248,7 +257,11 @@ async function loadShopkeeperPayload(userId: string, role: string) {
       student_phone,
       total_amount,
       created_at,
-      cancellation_deadline_at
+      cancellation_deadline_at,
+      cancellation_reason,
+      remaining_payment_requested_at,
+      fully_paid_at,
+      bill_slip_ready_at
       `
     )
     .in("cafe_id", cafeIds)
@@ -256,16 +269,27 @@ async function loadShopkeeperPayload(userId: string, role: string) {
     .order("created_at", { ascending: false });
 
   if (extOrdersRes.error && isMissingSchemaError(extOrdersRes.error)) {
-    phase35Ready = false;
-    const fbOrdersRes = await serviceSupabase
+    phase38Ready = false;
+    const p35OrdersRes = await serviceSupabase
       .from("orders")
       .select(
         `
         id,
         token_code,
+        display_token_code,
+        token_issue_date,
         cafe_id,
         student_id,
         status,
+        order_source,
+        order_type,
+        pickup_mode,
+        pickup_at,
+        scheduled_start_at,
+        estimated_ready_at,
+        estimated_prep_minutes,
+        customer_name,
+        customer_phone,
         student_phone,
         total_amount,
         created_at,
@@ -276,10 +300,36 @@ async function loadShopkeeperPayload(userId: string, role: string) {
       .in("status", statuses)
       .order("created_at", { ascending: false });
 
-    if (fbOrdersRes.error) {
-      throw new Error(fbOrdersRes.error.message);
+    if (p35OrdersRes.error && isMissingSchemaError(p35OrdersRes.error)) {
+      phase35Ready = false;
+      const fbOrdersRes = await serviceSupabase
+        .from("orders")
+        .select(
+          `
+          id,
+          token_code,
+          cafe_id,
+          student_id,
+          status,
+          student_phone,
+          total_amount,
+          created_at,
+          cancellation_deadline_at
+          `
+        )
+        .in("cafe_id", cafeIds)
+        .in("status", statuses)
+        .order("created_at", { ascending: false });
+
+      if (fbOrdersRes.error) {
+        throw new Error(fbOrdersRes.error.message);
+      }
+      orderRows = (fbOrdersRes.data ?? []) as RawOrderRow[];
+    } else if (p35OrdersRes.error) {
+      throw new Error(p35OrdersRes.error.message);
+    } else {
+      orderRows = (p35OrdersRes.data ?? []) as RawOrderRow[];
     }
-    orderRows = (fbOrdersRes.data ?? []) as RawOrderRow[];
   } else if (extOrdersRes.error) {
     throw new Error(extOrdersRes.error.message);
   } else {
@@ -291,7 +341,7 @@ async function loadShopkeeperPayload(userId: string, role: string) {
       cafe: primaryCafe,
       orders: [] as ShopkeeperQueueOrder[],
       pendingVerifications: [] as PendingVerificationPayment[],
-      schemaReady: { phase34: phase34Ready, phase35: phase35Ready },
+      schemaReady: { phase34: phase34Ready, phase35: phase35Ready, phase38: phase38Ready },
     };
   }
 
@@ -322,6 +372,8 @@ async function loadShopkeeperPayload(userId: string, role: string) {
         payment_method,
         transaction_id,
         submitted_at,
+        verified_at,
+        refund_status,
         created_at
         `
       )
@@ -393,6 +445,8 @@ async function loadShopkeeperPayload(userId: string, role: string) {
   }
 
   const activeOrders: ShopkeeperQueueOrder[] = [];
+  // Deprecated: pending pre-orders with submitted TrxID now flow directly in `orders`
+  // where staff confirm via START PREPARING or cancel via CANCEL ORDER (no separate verify queue).
   const pendingVerifications: PendingVerificationPayment[] = [];
 
   for (const order of orderRows) {
@@ -402,51 +456,27 @@ async function loadShopkeeperPayload(userId: string, role: string) {
 
     const latestAdvance = advancePayments[0] ?? null;
     const latestRemaining = remainingPayments[0] ?? null;
-    const paidAdvance = advancePayments.find((p) => p.status === "paid");
-    const paidRemaining = remainingPayments.find((p) => p.status === "paid");
+    const advancePaid = advancePayments
+      .filter((p) => p.status === "paid")
+      .reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
+    const remainingPaid = remainingPayments
+      .filter((p) => p.status === "paid")
+      .reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
 
     const totalAmount = Number(order.total_amount ?? 0);
-    const advancePaid = Number(paidAdvance?.amount ?? 0);
-    const remainingPaid = Number(paidRemaining?.amount ?? 0);
-    const remainingDue = Math.max(totalAmount - advancePaid - remainingPaid, 0);
+    const totalPaid = Math.round((advancePaid + remainingPaid) * 100) / 100;
+    const remainingDue = Math.max(Math.round((totalAmount - totalPaid) * 100) / 100, 0);
 
     const student = order.student_id ? profileMap.get(order.student_id) : null;
     const orderItems = itemsByOrder.get(order.id) ?? [];
 
-    // Pending verification queue (strictly payment_pending orders with submitted advance payments)
-    if (
+    // Include pending Pre-orders with submitted advance TrxID + confirmed/preparing/ready in the normal queue.
+    const includePendingWithSubmission =
       order.status === "payment_pending" &&
       latestAdvance &&
-      latestAdvance.status === "submitted"
-    ) {
-      pendingVerifications.push({
-        payment_id: latestAdvance.id,
-        order_id: order.id,
-        cafe_id: order.cafe_id,
-        token_code: order.token_code,
-        display_token_code: order.display_token_code ?? null,
-        order_source: order.order_source ?? "student_online",
-        order_type: order.order_type ?? null,
-        amount: Number(latestAdvance.amount ?? 0),
-        total_amount: totalAmount,
-        cashout_fee_amount: Number(latestAdvance.cashout_fee_amount ?? 0),
-        charged_amount: Number(latestAdvance.charged_amount ?? latestAdvance.amount ?? 0),
-        payment_method: latestAdvance.payment_method ?? null,
-        transaction_id: latestAdvance.transaction_id ?? null,
-        submitted_at: latestAdvance.submitted_at ?? latestAdvance.created_at ?? null,
-        pickup_at: order.pickup_at ?? null,
-        customer_name: student?.full_name ?? order.customer_name ?? null,
-        customer_phone:
-          order.student_phone ??
-          order.customer_phone ??
-          student?.phone_number ??
-          null,
-        items: orderItems,
-      });
-      continue;
-    }
+      latestAdvance.status === "submitted";
 
-    if (["confirmed", "preparing", "ready"].includes(order.status)) {
+    if (includePendingWithSubmission || ["confirmed", "preparing", "ready"].includes(order.status)) {
       activeOrders.push({
         order_id: order.id,
         token_code: order.token_code,
@@ -454,6 +484,16 @@ async function loadShopkeeperPayload(userId: string, role: string) {
         token_issue_date: order.token_issue_date ?? null,
         cafe_id: order.cafe_id,
         status: order.status,
+        lifecycle_stage: deriveOrderLifecycleStage({
+          status: order.status,
+          total_amount: totalAmount,
+          total_paid: totalPaid,
+          advance_paid: advancePaid,
+          remaining_due: remainingDue,
+          advance_payment_status: latestAdvance?.status ?? null,
+          remaining_payment_status: latestRemaining?.status ?? null,
+          refund_status: latestAdvance?.refund_status ?? null,
+        }),
         order_source: order.order_source ?? "student_online",
         order_type: order.order_type ?? null,
         pickup_mode: order.pickup_mode ?? "flexible",
@@ -467,17 +507,29 @@ async function loadShopkeeperPayload(userId: string, role: string) {
             : null,
         total_amount: totalAmount,
         advance_paid: advancePaid,
+        total_paid: totalPaid,
         remaining_due: remainingDue,
         created_at: order.created_at,
         cancellation_deadline_at: order.cancellation_deadline_at ?? null,
+        cancellation_reason: order.cancellation_reason ?? null,
+        remaining_payment_requested_at: order.remaining_payment_requested_at ?? null,
+        fully_paid_at: order.fully_paid_at ?? null,
+        bill_slip_ready_at: order.bill_slip_ready_at ?? null,
         advance_payment_id: latestAdvance?.id ?? null,
         advance_payment_status: latestAdvance?.status ?? null,
         advance_payment_method: latestAdvance?.payment_method ?? null,
         advance_transaction_id: latestAdvance?.transaction_id ?? null,
         advance_amount_submitted: latestAdvance ? Number(latestAdvance.amount ?? 0) : null,
+        advance_submitted_at: latestAdvance?.submitted_at ?? null,
+        advance_verified_at: latestAdvance?.verified_at ?? null,
+        remaining_payment_id: latestRemaining?.id ?? null,
         remaining_transaction_id: latestRemaining?.transaction_id ?? null,
         remaining_payment_method: latestRemaining?.payment_method ?? null,
         remaining_payment_status: latestRemaining?.status ?? null,
+        remaining_amount_submitted: latestRemaining ? Number(latestRemaining.amount ?? 0) : null,
+        remaining_submitted_at: latestRemaining?.submitted_at ?? null,
+        remaining_verified_at: latestRemaining?.verified_at ?? null,
+        refund_status: latestAdvance?.refund_status ?? null,
         student_id: order.student_id ?? null,
         student_name: student?.full_name ?? null,
         student_phone: order.student_phone ?? student?.phone_number ?? null,
@@ -492,7 +544,7 @@ async function loadShopkeeperPayload(userId: string, role: string) {
     cafe: primaryCafe,
     orders: activeOrders,
     pendingVerifications,
-    schemaReady: { phase34: phase34Ready, phase35: phase35Ready },
+    schemaReady: { phase34: phase34Ready, phase35: phase35Ready, phase38: phase38Ready },
   };
 }
 
@@ -557,40 +609,6 @@ export async function POST(request: Request) {
     let rpcArgs: Record<string, unknown>;
 
     switch (body.action) {
-      case "verify": {
-        if (!body.paymentId) {
-          return NextResponse.json(
-            { error: "Payment ID is required." },
-            { status: 400 }
-          );
-        }
-        rpcName = "verify_advance_payment";
-        rpcArgs = { p_payment_id: body.paymentId };
-        break;
-      }
-
-      case "reject": {
-        if (!body.paymentId) {
-          return NextResponse.json(
-            { error: "Payment ID is required." },
-            { status: 400 }
-          );
-        }
-        const reason = body.reason?.trim() || "";
-        if (!reason) {
-          return NextResponse.json(
-            { error: "A rejection reason is required." },
-            { status: 400 }
-          );
-        }
-        rpcName = "reject_advance_payment";
-        rpcArgs = {
-          p_payment_id: body.paymentId,
-          p_reason: reason,
-        };
-        break;
-      }
-
       case "prepare":
         if (!body.orderId) {
           return NextResponse.json(
@@ -598,9 +616,26 @@ export async function POST(request: Request) {
             { status: 400 }
           );
         }
-        rpcName = "prepare_instant_order";
+        // Atomically confirms submitted advance TrxID (if payment_pending) and starts preparing.
+        rpcName = "start_preparing_order";
         rpcArgs = { p_order_id: body.orderId };
         break;
+
+      case "cancel_pending": {
+        if (!body.orderId) {
+          return NextResponse.json(
+            { error: "Order ID is required." },
+            { status: 400 }
+          );
+        }
+        const reason = body.reason?.trim() || "Wrong Transaction ID";
+        rpcName = "cancel_pending_order_by_shopkeeper";
+        rpcArgs = {
+          p_order_id: body.orderId,
+          p_reason: reason,
+        };
+        break;
+      }
 
       case "ready":
         if (!body.orderId) {
@@ -612,6 +647,33 @@ export async function POST(request: Request) {
         rpcName = "update_shopkeeper_order_status";
         rpcArgs = { p_order_id: body.orderId, p_new_status: "ready" };
         break;
+
+      case "confirm_remaining":
+        if (!body.orderId) {
+          return NextResponse.json(
+            { error: "Order ID is required." },
+            { status: 400 }
+          );
+        }
+        rpcName = "confirm_remaining_payment_received";
+        rpcArgs = { p_order_id: body.orderId };
+        break;
+
+      case "reject_remaining": {
+        if (!body.orderId) {
+          return NextResponse.json(
+            { error: "Order ID is required." },
+            { status: 400 }
+          );
+        }
+        const reason = body.reason?.trim() || "Wrong Transaction ID";
+        rpcName = "reject_remaining_payment";
+        rpcArgs = {
+          p_order_id: body.orderId,
+          p_reason: reason,
+        };
+        break;
+      }
 
       case "remaining": {
         if (!body.orderId) {

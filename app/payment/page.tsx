@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
+import { formatPublicDisplayToken } from "@/lib/display-token";
 import AdvancePaymentForm from "@/components/student/AdvancePaymentForm";
 
 type PaymentPageProps = {
@@ -78,6 +79,9 @@ export default async function PaymentPage({
       `
       id,
       token_code,
+      display_token_code,
+      token_prefix_snapshot,
+      token_sequence,
       total_amount,
       status,
       cancellation_deadline_at,
@@ -201,6 +205,7 @@ export default async function PaymentPage({
 
   const orderTotal = Number(order.total_amount) || 0;
   const requiredPayment = Number(payment.amount) || 0;
+  const displayToken = formatPublicDisplayToken(order);
 
   /*
     Full payment = Instant Buy
@@ -319,7 +324,7 @@ export default async function PaymentPage({
                 </p>
 
                 <h2 className="mt-1 text-xl font-black text-brand-chocolate">
-                  Order #{order.token_code}
+                  Order #{displayToken}
                 </h2>
               </div>
 
@@ -335,7 +340,7 @@ export default async function PaymentPage({
                 </span>
 
                 <span className="font-black text-brand-chocolate">
-                  {order.token_code}
+                  {displayToken}
                 </span>
               </div>
 
@@ -410,9 +415,9 @@ export default async function PaymentPage({
               </p>
 
               <p className="mt-2 text-sm leading-6 text-blue-700">
-                This order does not use the 5-minute cancellation window.
-                After payment submission, the order stays pending until verified
-                by the shopkeeper.
+                This order does not use the 5-minute cancellation window. Cash
+                payments are marked paid and confirmed immediately; bKash
+                submissions await shopkeeper confirmation when preparation starts.
               </p>
             </div>
           )}
@@ -428,6 +433,7 @@ export default async function PaymentPage({
                 cafeData?.bkash_number ?? null
               }
               cashoutFeePercentage={1.85}
+              displayToken={displayToken}
             />
           </div>
 

@@ -27,6 +27,8 @@ type DashboardOrder = {
   id: string;
   token_code: string;
   display_token_code?: string | null;
+  token_prefix_snapshot?: string | null;
+  token_sequence?: number | null;
   order_type?: string | null;
   status: string;
   total_amount: number;
@@ -272,7 +274,7 @@ export default function StudentPage() {
           supabase
             .from("orders")
             .select(
-              "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
+              "id, token_code, display_token_code, token_prefix_snapshot, token_sequence, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
               { count: "exact" }
             )
             .eq("student_id", user.id)
@@ -282,7 +284,7 @@ export default function StudentPage() {
           supabase
             .from("orders")
             .select(
-              "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
+              "id, token_code, display_token_code, token_prefix_snapshot, token_sequence, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
             )
             .eq("student_id", user.id)
             .in("status", ["collected", "cancelled"])

@@ -149,68 +149,35 @@ export default function Hero({
         className="pointer-events-none absolute -bottom-24 -left-20 h-72 w-72 rounded-full bg-black/15 blur-3xl"
       />
 
-      <div className="relative mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:py-16 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:gap-14 lg:px-8 lg:py-20">
-        {/* Left Content */}
-        <div className="flex flex-col justify-center">
-          <span className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFF8ED] shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-[#FFD34D]" />
-            Smarter food ordering at DIU
+      <div className="relative mx-auto grid max-w-7xl grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)] items-center gap-x-3 gap-y-5 px-4 py-8 sm:gap-x-6 sm:px-5 sm:py-12 lg:grid-cols-[1.12fr_0.88fr] lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-0 lg:px-8 lg:py-20">
+        {/* Top-Left: Badge + Main Heading */}
+        <div className="flex min-w-0 flex-col justify-center lg:col-start-1 lg:row-start-1 lg:self-end">
+          <span className="mb-3 inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-[8.5px] font-extrabold uppercase leading-tight tracking-wide text-[#FFF8ED] shadow-sm sm:mb-5 sm:gap-2 sm:px-4 sm:py-1.5 sm:text-xs sm:tracking-wider">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FFD34D] sm:h-2 sm:w-2" />
+            <span>Smarter food ordering at DIU</span>
           </span>
 
-          <h1 className="max-w-2xl text-5xl font-black leading-[1.03] tracking-tight text-[#FFF8ED] sm:text-6xl lg:text-7xl">
+          <h1 className="max-w-2xl text-[1.95rem] font-black leading-[1.03] tracking-tight text-[#FFF8ED] sm:text-5xl lg:text-7xl">
             Hot food.
             <span className="mt-1 block text-[#FFD34D]">Zero queue.</span>
           </h1>
-
-          <Link
-            href="/menu"
-            className="hero-preorder-blink mt-4 inline-flex w-fit items-center gap-1.5 text-base font-extrabold tracking-wide text-[#FFD34D] underline decoration-[#FFD34D]/60 underline-offset-4 transition hover:text-white hover:decoration-white sm:text-lg"
-          >
-            <span>You can even pre-order now!</span>
-            <span aria-hidden="true">→</span>
-          </Link>
-
-          <p className="mt-5 max-w-xl text-base leading-7 text-[#FFF8ED]/90 sm:text-lg">
-            Browse real menus from DIU cafes, add meals to your cart without
-            even signing in, and pre-order before your break so food is ready
-            when you arrive.
-          </p>
-
-          {/* Main Actions */}
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/menu"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFD34D] px-7 py-4 text-sm font-extrabold text-brand-chocolate shadow-lg shadow-black/15 transition hover:bg-[#ffe07a]"
-            >
-              Browse Menu
-              <span aria-hidden="true">→</span>
-            </Link>
-
-            <Link
-              href="/cafes"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-white/35 bg-white/10 px-7 py-4 text-sm font-extrabold text-[#FFF8ED] transition hover:border-[#FFD34D] hover:bg-white/20"
-            >
-              Explore Cafes
-              <span aria-hidden="true">→</span>
-            </Link>
-          </div>
         </div>
 
-        {/* Live Recommendation Card */}
-        <div className="relative flex items-center justify-center">
-          <div className="group relative block w-full max-w-md rounded-3xl border border-brand-chocolate/10 bg-white p-4 shadow-2xl shadow-brand-chocolate/15 transition duration-200 hover:-translate-y-1 hover:border-brand-yellow sm:p-5">
-            <div className="rounded-2xl bg-gradient-to-br from-brand-chocolate via-[#52291c] to-brand-red p-6 text-brand-cream sm:p-7">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-brand-yellow">
+        {/* Top-Right (mobile) / Full Right Column (desktop): Today's Recommendation Card */}
+        <div className="relative flex min-w-0 items-center justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <div className="group relative block w-full max-w-md rounded-2xl border border-brand-chocolate/10 bg-white p-2 shadow-2xl shadow-brand-chocolate/15 transition duration-200 hover:-translate-y-1 hover:border-brand-yellow sm:rounded-3xl sm:p-4 lg:p-5">
+            <div className="overflow-hidden rounded-xl bg-gradient-to-br from-brand-chocolate via-[#52291c] to-brand-red p-2.5 text-brand-cream sm:rounded-2xl sm:p-5 lg:p-7">
+              <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                <p className="min-w-0 text-[9px] font-bold uppercase leading-tight tracking-wide text-brand-yellow sm:text-xs sm:tracking-wider">
                   Today&apos;s Recommendation
                 </p>
 
-                <span className="rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-brand-cream">
+                <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-bold text-brand-cream sm:px-3 sm:py-1 sm:text-[11px]">
                   {showRecommendation ? "Live" : "Waiting"}
                 </span>
               </div>
 
-              <div className="relative mt-6 aspect-[16/10] w-full overflow-hidden rounded-2xl border border-white/15 bg-brand-cream/10">
+              <div className="relative mt-2.5 aspect-[16/10] w-full overflow-hidden rounded-xl border border-white/15 bg-brand-cream/10 sm:mt-4 sm:rounded-2xl lg:mt-6">
                 <Link
                   href={recommendationHref}
                   aria-label={
@@ -230,14 +197,14 @@ export default function Hero({
                       className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-brand-cream/85">
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 px-2 text-center text-brand-cream/85 sm:gap-2 sm:px-4">
                       <span
                         aria-hidden="true"
-                        className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-xl font-black text-brand-yellow"
+                        className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 text-xs font-black text-brand-yellow sm:h-12 sm:w-12 sm:rounded-2xl sm:text-xl"
                       >
                         DIU
                       </span>
-                      <span className="text-xs font-semibold">
+                      <span className="hidden text-xs font-semibold sm:block">
                         {activeRecommendation
                           ? "No product photo uploaded yet"
                           : showRecommendation
@@ -249,7 +216,7 @@ export default function Hero({
                 </Link>
 
                 {activeRecommendation && (
-                  <div className="absolute right-3 top-3 z-10">
+                  <div className="absolute right-1.5 top-1.5 z-10 scale-75 origin-top-right sm:right-3 sm:top-3 sm:scale-100">
                     <FavoriteFoodButton
                       menuItemId={activeRecommendation.id}
                       foodName={activeRecommendation.name}
@@ -260,33 +227,33 @@ export default function Hero({
               </div>
 
               <Link href={recommendationHref} className="block">
-                <h2 className="mt-5 text-2xl font-black tracking-tight text-white sm:text-3xl">
+                <h2 className="mt-2 truncate text-sm font-black leading-tight tracking-tight text-white sm:mt-4 sm:text-2xl lg:mt-5 lg:text-3xl">
                   {activeRecommendation?.name ??
                     (showRecommendation
                       ? "Today's Recommendation"
                       : "Waiting for Morning")}
                 </h2>
 
-                <p className="mt-1.5 text-sm font-medium text-brand-cream/85">
+                <p className="mt-0.5 truncate text-[10px] font-medium text-brand-cream/85 sm:mt-1.5 sm:text-sm">
                   {activeRecommendation?.cafeName ??
                     (showRecommendation
                       ? "Explore active DIU cafes"
                       : "Recommendation starts at 6:00 AM")}
                 </p>
 
-                <div className="mt-5 flex items-end justify-between gap-4">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-cream/75">
+                <div className="mt-2 flex items-end justify-between gap-2 sm:mt-4 sm:gap-4 lg:mt-5">
+                  <div className="min-w-0">
+                    <p className="text-[8px] font-semibold uppercase tracking-wider text-brand-cream/75 sm:text-[11px]">
                       Price
                     </p>
-                    <p className="mt-0.5 text-2xl font-black text-brand-yellow">
+                    <p className="mt-0.5 text-sm font-black text-brand-yellow sm:text-2xl">
                       {activeRecommendation
                         ? `৳${activeRecommendation.price.toFixed(2)}`
                         : "—"}
                     </p>
                   </div>
 
-                  <span className="rounded-full bg-brand-yellow px-3.5 py-1.5 text-xs font-black text-brand-chocolate">
+                  <span className="shrink-0 rounded-full bg-brand-yellow px-2 py-0.5 text-[9px] font-black text-brand-chocolate sm:px-3.5 sm:py-1.5 sm:text-xs">
                     {activeRecommendation
                       ? activeRecommendation.available === false
                         ? "Sold Out"
@@ -301,13 +268,13 @@ export default function Hero({
 
             <Link
               href={recommendationHref}
-              className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-brand-cream px-4 py-3.5 transition hover:bg-brand-cream-deep"
+              className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-brand-cream px-2.5 py-2 transition hover:bg-brand-cream-deep sm:mt-4 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3.5"
             >
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-chocolate-soft">
+              <div className="min-w-0">
+                <p className="text-[8px] font-bold uppercase tracking-wider text-brand-chocolate-soft sm:text-[11px]">
                   Next step
                 </p>
-                <p className="mt-0.5 text-sm font-black text-brand-chocolate">
+                <p className="mt-0.5 truncate text-[10px] font-black text-brand-chocolate sm:text-sm">
                   {activeRecommendation
                     ? "View item & add to cart"
                     : showRecommendation
@@ -316,9 +283,44 @@ export default function Hero({
                 </p>
               </div>
 
-              <span className="shrink-0 rounded-xl bg-brand-chocolate px-3.5 py-2 text-xs font-bold text-brand-cream transition group-hover:bg-brand-red">
+              <span className="shrink-0 rounded-lg bg-brand-chocolate px-2 py-1 text-[10px] font-bold text-brand-cream transition group-hover:bg-brand-red sm:rounded-xl sm:px-3.5 sm:py-2 sm:text-xs">
                 {showRecommendation ? "Order →" : "Wait →"}
               </span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Row 2 full-width on mobile, beneath heading in Column 1 on desktop */}
+        <div className="col-span-2 flex min-w-0 flex-col justify-center lg:col-span-1 lg:col-start-1 lg:row-start-2 lg:self-start">
+          <Link
+            href="/menu"
+            className="hero-preorder-blink inline w-fit max-w-full text-[1.45rem] font-black leading-[1.16] tracking-tight text-[#FFD34D] underline decoration-[#FFD34D]/65 underline-offset-[6px] transition hover:text-white hover:decoration-white sm:text-3xl lg:mt-4 lg:text-[2.6rem]"
+          >
+            You can even pre-order <span className="whitespace-nowrap">now!&nbsp;→</span>
+          </Link>
+
+          <p className="mt-4 max-w-xl text-sm leading-6 text-[#FFF8ED]/90 sm:mt-5 sm:text-base sm:leading-7 lg:text-lg">
+            Browse real menus from DIU cafes, add meals to your cart without
+            even signing in, and pre-order before your break so food is ready
+            when you arrive.
+          </p>
+
+          {/* Main Actions */}
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row">
+            <Link
+              href="/menu"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFD34D] px-7 py-4 text-sm font-extrabold text-brand-chocolate shadow-lg shadow-black/15 transition hover:bg-[#ffe07a]"
+            >
+              Browse Menu
+              <span aria-hidden="true">→</span>
+            </Link>
+
+            <Link
+              href="/cafes"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-white/35 bg-white/10 px-7 py-4 text-sm font-extrabold text-[#FFF8ED] transition hover:border-[#FFD34D] hover:bg-white/20"
+            >
+              Explore Cafes
+              <span aria-hidden="true">→</span>
             </Link>
           </div>
         </div>

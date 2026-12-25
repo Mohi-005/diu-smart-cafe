@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import ShopkeeperCategoryControls from "@/components/shopkeeper/ShopkeeperCategoryControls";
@@ -56,11 +57,8 @@ export default function ShopkeeperDashboard({
   const [successMessage, setSuccessMessage] = useState("");
 
   const [activeOrderCount, setActiveOrderCount] = useState(0);
-  const [pendingVerificationCount, setPendingVerificationCount] = useState(0);
   const [refundPendingCount, setRefundPendingCount] = useState(0);
-
-  const availableCount = foods.filter((food) => food.is_available).length;
-  const soldOutCount = foods.filter((food) => !food.is_available).length;
+  const [refundReviewCount, setRefundReviewCount] = useState(0);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -145,20 +143,27 @@ export default function ShopkeeperDashboard({
     }
 
     setActiveOrderCount(orderResult?.orders?.length ?? 0);
-    setPendingVerificationCount(
-      orderResult?.pendingVerifications?.length ?? 0
-    );
 
-    const { data: paymentData, error: paymentError } =
-      await supabase.rpc("get_pending_refund_payments_v2");
+    const [refundRes, claimsRes] = await Promise.all([
+      supabase.rpc("get_pending_refund_payments_v2"),
+      fetch("/api/shopkeeper/refund-claims", { method: "GET", cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : { claims: [] }))
+        .catch(() => ({ claims: [] })),
+    ]);
 
-    if (paymentError) {
-      setErrorMessage(paymentError.message);
+    if (refundRes.error) {
+      setErrorMessage(refundRes.error.message);
       setLoading(false);
       return;
     }
 
-    setRefundPendingCount(paymentData?.length ?? 0);
+    const claims = Array.isArray(claimsRes?.claims) ? claimsRes.claims : [];
+    const unverifiedCount = claims.filter(
+      (c: { claim_type?: string }) => c.claim_type === "unverified_claim"
+    ).length;
+
+    setRefundPendingCount(refundRes.data?.length ?? 0);
+    setRefundReviewCount(unverifiedCount);
 
     setLoading(false);
   }, [cafeId, supabase]);
@@ -418,16 +423,15 @@ export default function ShopkeeperDashboard({
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
+    <main className="min-h-screen bg-[#FFF8ED] text-[#3A1F16]">
       {/* Header */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
+      <header className="border-b border-[#EFE1CE] bg-[#FFFBF6]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-4 lg:px-8">
           <div>
-            <p className="text-lg font-black tracking-tight">
-              DIU <span className="text-emerald-600">Smart Cafe</span>
+            <p className="text-lg font-black tracking-tight text-[#3A1F16]">
+              DIU <span className="text-[#B93622]">Smart Caf&eacute;</span>
             </p>
-
-            <p className="text-xs text-slate-500">
+            <p className="text-xs font-semibold text-[#6B4232]">
               Shopkeeper Dashboard
             </p>
           </div>
@@ -436,21 +440,23 @@ export default function ShopkeeperDashboard({
             <button
               type="button"
               onClick={() => router.push("/shopkeeper/counter")}
-              className="rounded-xl bg-purple-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-purple-800"
+              className="rounded-xl bg-[#B93622] px-4 py-2 text-sm font-extrabold text-white transition hover:bg-[#9F1D20]"
             >
               + Take New Order
             </button>
 
             <button
+              type="button"
               onClick={loadData}
-              className="rounded-xl border border-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50"
+              className="rounded-xl border border-[#E7D4BA] bg-white px-4 py-2 text-sm font-bold text-[#3A1F16] transition hover:bg-[#FDEDD3]"
             >
               Refresh
             </button>
 
             <button
+              type="button"
               onClick={handleLogout}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              className="rounded-xl border border-[#E7D4BA] bg-white px-4 py-2 text-sm font-bold text-[#6B4232] transition hover:bg-red-50 hover:text-[#9F1D20]"
             >
               Logout
             </button>
@@ -461,176 +467,99 @@ export default function ShopkeeperDashboard({
       <div className="mx-auto max-w-7xl px-5 py-8 lg:px-8">
         {/* Welcome */}
         <div className="mb-8">
-          <p className="text-sm font-semibold text-emerald-600">
+          <p className="text-sm font-extrabold uppercase tracking-wider text-[#B93622]">
             Welcome back
           </p>
-
-          <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">
+          <h1 className="mt-1 text-3xl font-black tracking-tight text-[#3A1F16]">
             {cafeName}
           </h1>
-
-          <p className="mt-2 text-slate-500">
-            Manage your real cafe menu from one place.
+          <p className="mt-2 text-[#6B4232]">
+            Manage incoming orders, counter sales, refunds, and your menu.
           </p>
         </div>
 
         {/* Messages */}
         {errorMessage && (
-          <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="mb-5 rounded-xl border border-[#C8282B]/30 bg-red-50 p-4 text-sm font-semibold text-[#9F1D20]">
             {errorMessage}
           </div>
         )}
 
         {successMessage && (
-          <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+          <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">
             {successMessage}
           </div>
         )}
 
-        {/* Stats */}
-        <section className="grid gap-4 sm:grid-cols-5">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">
-              Total active foods
-            </p>
-
-            <p className="mt-2 text-3xl font-black text-slate-950">
-              {foods.length}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">
-              Available
-            </p>
-
-            <p className="mt-2 text-3xl font-black text-emerald-600">
-              {availableCount}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">
-              Sold out
-            </p>
-
-            <p className="mt-2 text-3xl font-black text-red-500">
-              {soldOutCount}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => router.push("/shopkeeper/orders")}
-            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
+        {/* Three Primary Full-Card Action Links (Top) */}
+        <section className="grid gap-4 md:grid-cols-3">
+          {/* 1. TAKE NEW ORDER */}
+          <Link
+            href="/shopkeeper/counter"
+            aria-label="Take New Order"
+            className="flex min-h-[112px] flex-col justify-center rounded-3xl border-2 border-[#F0DEC5] bg-[#FFF3DC] p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#B93622] hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4B41A]/50"
           >
-            <p className="text-sm text-slate-500">
-              Active Orders
-            </p>
-
-            <p className="mt-2 text-3xl font-black text-blue-600">
-              {activeOrderCount}
-            </p>
-
-            <p className="mt-2 text-xs font-semibold text-blue-600">
-              Open Order Management →
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/shopkeeper/payments")}
-            className="rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md"
-          >
-            <p className="text-sm text-slate-500">
-              Refund Pending
-            </p>
-
-            <p className="mt-2 text-3xl font-black text-orange-600">
-              {refundPendingCount}
-            </p>
-
-            <p className="mt-2 text-xs font-semibold text-orange-600">
-              Open Refund Management →
-            </p>
-          </button>
-        </section>
-
-        {/* Shopkeeper Management Shortcuts */}
-        <section className="mt-8 grid gap-5 md:grid-cols-3">
-
-          {/* Counter Orders */}
-          <div className="rounded-2xl border border-purple-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-bold uppercase tracking-wider text-purple-700">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#B93622]">
               Counter POS
             </p>
-
-            <h2 className="mt-2 text-2xl font-black text-slate-950">
-              Take New Order
+            <h2 className="mt-1.5 text-2xl font-black text-[#3A1F16]">
+              TAKE NEW ORDER
             </h2>
+          </Link>
 
-            <p className="mt-2 text-sm text-slate-500">
-              Create walk-in counter orders with shared daily cafe tokens and
-              one-click printing.
+          {/* 2. ORDER QUEUE & SCHEDULING */}
+          <Link
+            href="/shopkeeper/orders"
+            aria-label="Order Queue and Scheduling"
+            className="flex min-h-[112px] flex-col justify-center rounded-3xl border-2 border-[#F0DEC5] bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#3A1F16] hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4B41A]/50"
+          >
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#6B4232]">
+              Orders ({activeOrderCount} active)
             </p>
+            <h2 className="mt-1.5 text-2xl font-black text-[#3A1F16]">
+              ORDER QUEUE &amp; SCHEDULING
+            </h2>
+          </Link>
 
-            <button
-              onClick={() => router.push("/shopkeeper/counter")}
-              className="mt-5 rounded-xl bg-purple-700 px-5 py-3 text-sm font-bold text-white hover:bg-purple-800"
-            >
-              + Take New Order
-            </button>
+          {/* 3. REFUND MANAGEMENT */}
+          <Link
+            href="/shopkeeper/payments"
+            aria-label="Refund Management"
+            className="flex min-h-[112px] flex-col justify-center rounded-3xl border-2 border-[#F0DEC5] bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#9F1D20] hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4B41A]/50"
+          >
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#9F1D20]">
+              Refunds ({refundPendingCount} pending
+              {refundReviewCount > 0 ? ` · ${refundReviewCount} review` : ""})
+            </p>
+            <h2 className="mt-1.5 text-2xl font-black text-[#3A1F16]">
+              REFUND MANAGEMENT
+            </h2>
+          </Link>
+        </section>
+
+        {/* Compact Metrics Row: Active Orders & Refund Pending */}
+        <section className="mt-4 grid grid-cols-2 gap-3 sm:max-w-lg">
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#F0DEC5] bg-white px-4 py-2.5 shadow-sm">
+            <span className="text-xs font-bold uppercase tracking-wide text-[#6B4232]">
+              Active Orders
+            </span>
+            <span className="text-xl font-black text-[#B93622]">
+              {activeOrderCount}
+            </span>
           </div>
 
-          {/* Payment Verification & Refunds */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
-              Payments ({pendingVerificationCount} pending)
-            </p>
-
-            <h2 className="mt-2 text-2xl font-black text-slate-950">
-              Verify Payments & Refunds
-            </h2>
-
-            <p className="mt-2 text-sm text-slate-500">
-              Approve/reject submitted TrxIDs and process verified refunds.
-            </p>
-
-            <button
-              onClick={() => router.push("/shopkeeper/payments")}
-              className="mt-5 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700"
-            >
-              Open Verification & Refunds
-            </button>
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#F0DEC5] bg-white px-4 py-2.5 shadow-sm">
+            <span className="text-xs font-bold uppercase tracking-wide text-[#6B4232]">
+              Refund Pending
+            </span>
+            <span className="text-xl font-black text-[#3A1F16]">
+              {refundPendingCount}
+            </span>
           </div>
-
-          {/* Order Management */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-bold uppercase tracking-wider text-blue-600">
-              Orders
-            </p>
-
-            <h2 className="mt-2 text-2xl font-black text-slate-950">
-              Order Queue & Scheduling
-            </h2>
-
-            <p className="mt-2 text-sm text-slate-500">
-              Manage Instant, Pre-order and Counter orders with token printing
-              and voice announcements.
-            </p>
-
-            <button
-              onClick={() => router.push("/shopkeeper/orders")}
-              className="mt-5 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700"
-            >
-              Open Order Queue
-            </button>
-          </div>
-
         </section>
 
         {/* Add / Edit Form */}
-        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
               <p className="text-sm font-bold uppercase tracking-wider text-emerald-600">
