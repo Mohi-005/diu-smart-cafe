@@ -14,7 +14,6 @@ type OrderAction =
   | "prepare"
   | "cancel_pending"
   | "ready"
-  | "remaining"
   | "confirm_remaining"
   | "reject_remaining"
   | "collect";
@@ -24,8 +23,6 @@ type OrderActionBody = {
   orderId?: string;
   paymentId?: string;
   reason?: string;
-  paymentMethod?: string;
-  transactionId?: string;
 };
 
 type AuthResult = {
@@ -671,45 +668,6 @@ export async function POST(request: Request) {
         rpcArgs = {
           p_order_id: body.orderId,
           p_reason: reason,
-        };
-        break;
-      }
-
-      case "remaining": {
-        if (!body.orderId) {
-          return NextResponse.json(
-            { error: "Order ID is required." },
-            { status: 400 }
-          );
-        }
-        const paymentMethod = body.paymentMethod?.trim();
-        const transactionId = body.transactionId?.trim() || null;
-
-        if (
-          !paymentMethod ||
-          !["cash", "bkash", "nagad"].includes(paymentMethod)
-        ) {
-          return NextResponse.json(
-            { error: "Valid remaining payment method is required." },
-            { status: 400 }
-          );
-        }
-
-        if (
-          (paymentMethod === "bkash" || paymentMethod === "nagad") &&
-          !transactionId
-        ) {
-          return NextResponse.json(
-            { error: "Transaction ID is required for bKash or Nagad." },
-            { status: 400 }
-          );
-        }
-
-        rpcName = "mark_remaining_payment_paid";
-        rpcArgs = {
-          p_order_id: body.orderId,
-          p_payment_method: paymentMethod,
-          p_transaction_id: transactionId,
         };
         break;
       }
