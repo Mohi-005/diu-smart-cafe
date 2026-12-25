@@ -110,6 +110,59 @@ const PREFERRED_VOICE_NAMES = [
   "moira",
 ];
 
+function normalizeVoiceLang(lang: string | null | undefined): string {
+  if (typeof lang !== "string") return "";
+  return lang.trim().toLowerCase().replaceAll("_", "-");
+}
+
+/**
+ * Returns true only for valid English BCP-47 language codes
+ * (e.g., "en", "en-US", "en-GB", "en-AU", "en-CA", "en_US").
+ */
+export function isEnglishVoiceLang(lang: string | null | undefined): boolean {
+  const normalized = normalizeVoiceLang(lang);
+  return normalized === "en" || normalized.startsWith("en-");
+}
+
+/**
+ * Selects a single consistent English voice from the browser voice list.
+ * Strictly filters to English language codes BEFORE matching preferred names
+ * so non-English voices (e.g., ja-JP, zh-CN, bn-BD) are NEVER selected.
+ * Returns null if no English voice is available.
+ */
+export function selectConsistentEnglishVoice(
+  voices: SpeechSynthesisVoice[]
+): SpeechSynthesisVoice | null {
+  if (!voices || voices.length === 0) {
+    return null;
+  }
+
+  const englishVoices = voices.filter((v) => isEnglishVoiceLang(v?.lang));
+  if (englishVoices.length === 0) {
+    return null;
+  }
+
+  for (const target of PREFERRED_VOICE_NAMES) {
+    const matches = englishVoices.filter((v) =>
+      (v?.name ?? "").toLowerCase().includes(target)
+    );
+    if (matches.length > 0) {
+      return (
+        matches.find((v) => normalizeVoiceLang(v.lang) === "en-us") ??
+        matches.find((v) => normalizeVoiceLang(v.lang) === "en-gb") ??
+        matches[0]
+      );
+    }
+  }
+
+  return (
+    englishVoices.find((v) => normalizeVoiceLang(v.lang) === "en-us") ??
+    englishVoices.find((v) => normalizeVoiceLang(v.lang) === "en-gb") ??
+    englishVoices[0] ??
+    null
+  );
+}
+
 export type SpeechSegment = {
   text: string;
   pauseAfterMs: number;
@@ -647,21 +700,17 @@ class ShopkeeperVoiceQueue {
   private selectConsistentVoice(
     voices: SpeechSynthesisVoice[]
   ): SpeechSynthesisVoice | null {
-    if (!voices || voices.length === 0) {
-      return null;
+    const selected = selectConsistentEnglishVoice(voices);
+    if (
+      !selected &&
+      process.env.NODE_ENV !== "production" &&
+      typeof console !== "undefined"
+    ) {
+      console.warn(
+        "[VoiceAnnouncer] No English speech synthesis voice available; leaving voice unset with lang=\"en-US\"."
+      );
     }
-
-    for (const target of PREFERRED_VOICE_NAMES) {
-      const match = voices.find((v) => v.name.toLowerCase().includes(target));
-      if (match) return match;
-    }
-
-    return (
-      voices.find((v) => v.lang.toLowerCase() === "en-us") ??
-      voices.find((v) => v.lang.toLowerCase() === "en-gb") ??
-      voices.find((v) => v.lang.toLowerCase().startsWith("en")) ??
-      null
-    );
+    return selected;
   }
 
   /**

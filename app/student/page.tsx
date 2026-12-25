@@ -189,6 +189,7 @@ export default function StudentPage() {
   const [actionMessage, setActionMessage] = useState("");
 
   const [activeOrders, setActiveOrders] = useState<DashboardOrder[]>([]);
+  const [totalActiveCount, setTotalActiveCount] = useState(0);
   const [recentHistoryOrders, setRecentHistoryOrders] = useState<
     DashboardOrder[]
   >([]);
@@ -250,16 +251,19 @@ export default function StudentPage() {
 
       setProfile(profileData as StudentProfile);
 
-      // Fetch ALL active orders + STRICTLY 2 most recent non-active historical orders
+      // Fetch ALL active orders count + STRICTLY 2 latest active orders for preview
+      // + STRICTLY 2 most recent non-active historical orders
       const [activePrimaryRes, historyPrimaryRes] = await Promise.all([
         supabase
           .from("orders")
           .select(
-            "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
+            "id, token_code, display_token_code, order_type, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
+            { count: "exact" }
           )
           .eq("student_id", user.id)
           .in("status", [...ACTIVE_ORDER_STATUSES])
-          .order("created_at", { ascending: false }),
+          .order("created_at", { ascending: false })
+          .limit(2),
         supabase
           .from("orders")
           .select(
@@ -272,20 +276,25 @@ export default function StudentPage() {
       ]);
 
       let fetchedActive: DashboardOrder[] = [];
+      let fetchedActiveCount = 0;
       let activeError = activePrimaryRes.error;
       if (!activeError) {
         fetchedActive = (activePrimaryRes.data ?? []) as DashboardOrder[];
+        fetchedActiveCount = activePrimaryRes.count ?? fetchedActive.length;
       } else if (isMissingSchemaError(activeError)) {
         const fb = await supabase
           .from("orders")
           .select(
-            "id, token_code, status, total_amount, created_at, cancellation_deadline_at, cafe_id"
+            "id, token_code, status, total_amount, created_at, cancellation_deadline_at, cafe_id",
+            { count: "exact" }
           )
           .eq("student_id", user.id)
           .in("status", [...ACTIVE_ORDER_STATUSES])
-          .order("created_at", { ascending: false });
+          .order("created_at", { ascending: false })
+          .limit(2);
         activeError = fb.error;
         fetchedActive = (fb.data ?? []) as DashboardOrder[];
+        fetchedActiveCount = fb.count ?? fetchedActive.length;
       }
 
       let fetchedHistory: DashboardOrder[] = [];
@@ -313,6 +322,7 @@ export default function StudentPage() {
       }
 
       setActiveOrders(fetchedActive);
+      setTotalActiveCount(fetchedActiveCount);
       setRecentHistoryOrders(fetchedHistory);
 
       const allDisplayed = [...fetchedActive, ...fetchedHistory];
@@ -506,7 +516,7 @@ export default function StudentPage() {
           )}
 
           {/* 1. Cream / Peach Welcome Hero Banner */}
-          <section className="relative overflow-hidden rounded-3xl border border-[#F3D9B5] bg-gradient-to-r from-[#FFF3DC] via-[#FDEDD3] to-[#FCE2B8] px-6 py-7 shadow-sm sm:px-8 sm:py-8 lg:px-10">
+          <section className="relative overflow-hidden rounded-3xl border border-[#F3D9B5] bg-gradient-to-r from-[#FFF3DC] via-[#FDEDD3] to-[#FCE2B8] px-6 py-6 shadow-sm sm:px-8 sm:py-7 lg:px-10">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute -right-10 -top-12 h-56 w-56 rounded-full bg-[#FFF7E8]/55"
@@ -515,7 +525,7 @@ export default function StudentPage() {
               aria-hidden="true"
               className="pointer-events-none absolute bottom-[-38px] right-40 h-40 w-40 rounded-full bg-[#FFF3DC]/50"
             />
-            <div className="relative z-10 grid items-center gap-6 md:grid-cols-[1.15fr_0.85fr]">
+            <div className="relative z-10 grid items-center gap-6 md:grid-cols-[1.12fr_0.88fr]">
               <div className="relative z-10 min-w-0">
                 <h1 className="text-2xl font-black leading-tight tracking-tight text-[#3A1F16] sm:text-3xl lg:text-[34px]">
                   Hello, {displayName}!{" "}
@@ -532,199 +542,38 @@ export default function StudentPage() {
                   Find your favourite cafe and order without waiting in line.
                 </p>
 
-                <Link
-                  href="/cafes"
-                  className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#9F1D20] px-6 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#C8282B]"
-                >
-                  <span>Explore Cafes</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
+                <div className="mt-5 flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/cafes"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#9F1D20] px-6 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#C8282B]"
+                  >
+                    <span>Explore Cafes</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+
+                  <Link
+                    href="/menu"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#3A1F16]/20 bg-white/85 px-4 py-2 text-xs font-extrabold text-[#3A1F16] shadow-sm transition hover:border-[#C8282B] hover:bg-white hover:text-[#9F1D20]"
+                  >
+                    <span>Explore Menu</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
               </div>
 
               <div className="flex justify-center md:justify-end">
-                <img
-                  src="/images/student/hero-burger-drink.svg"
-                  alt="Burger and iced drink illustration"
-                  className="h-auto w-full max-w-[260px] select-none object-contain sm:max-w-[300px] lg:max-w-[330px]"
-                />
+                <div className="relative h-[210px] w-full max-w-[390px] overflow-hidden rounded-2xl border-2 border-white/80 bg-[#F3D9B5] shadow-md shadow-[#3A1F16]/12 sm:h-[228px] lg:h-[238px]">
+                  <img
+                    src="/images/student/hero-burger-drink.webp"
+                    alt="Freshly grilled sesame cheeseburger with melted cheese, golden fries, and an iced cold drink on a cafe table"
+                    className="h-full w-full object-cover object-[50%_52%]"
+                  />
+                </div>
               </div>
             </div>
           </section>
 
-          {/* 2. Current Active Order (Compact Horizontal Card) */}
-          <section className="rounded-3xl border border-[#F0DEC5] bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FDEDD3] text-[#C8282B]"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-5 w-5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M6 7h12l1 13H5L6 7Z" />
-                    <path d="M9 7a3 3 0 0 1 6 0" />
-                  </svg>
-                </span>
-                <h2 className="text-lg font-black tracking-tight text-[#3A1F16] sm:text-xl">
-                  Current Active Order
-                  {activeOrders.length > 1 && (
-                    <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C8282B] px-1.5 align-middle text-[11px] font-black text-white">
-                      {activeOrders.length}
-                    </span>
-                  )}
-                </h2>
-              </div>
-
-              {activeOrders.length === 1 && (() => {
-                const badge = getActiveStatusBadge(activeOrders[0].status);
-                return (
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-extrabold ${badge.badgeClass}`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${badge.dotClass}`} />
-                    {badge.label}
-                  </span>
-                );
-              })()}
-            </div>
-
-            {activeOrders.length === 0 ? (
-              <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#F2E2CC] bg-[#FFF8ED] p-5 sm:flex-row sm:items-center">
-                <div>
-                  <p className="font-black text-[#3A1F16]">
-                    No active orders right now
-                  </p>
-                  <p className="mt-1 text-xs text-[#6B4232]">
-                    Place an order and track its live preparation right here.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2.5">
-                  <Link
-                    href="/menu"
-                    className="inline-flex min-h-10 items-center rounded-xl bg-[#C8282B] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#9F1D20]"
-                  >
-                    Browse Menu
-                  </Link>
-                  <Link
-                    href="/cafes"
-                    className="inline-flex min-h-10 items-center rounded-xl border border-[#E7D4BA] bg-white px-4 py-2 text-xs font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
-                  >
-                    Explore Cafes
-                  </Link>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-5 space-y-4">
-                {activeOrders.map((order) => {
-                  const cafe = cafesById[order.cafe_id];
-                  const payments = paymentsByOrderId[order.id] ?? [];
-                  const totalAmount = Number(order.total_amount || 0);
-                  const { advancePaid } = getPaymentSummary(
-                    totalAmount,
-                    payments
-                  );
-                  const displayToken = getStudentDisplayToken(order);
-                  const badge = getActiveStatusBadge(order.status);
-                  const cancelSeconds = getCancelSeconds(order);
-
-                  const isInstantOrder =
-                    order.order_type === "instant" ||
-                    (totalAmount > 0 && advancePaid >= totalAmount - 0.01);
-
-                  const cancellationAllowed =
-                    !isInstantOrder &&
-                    order.status !== "cancelled" &&
-                    order.status !== "collected" &&
-                    cancelSeconds > 0;
-
-                  const isCancellingThis = cancellingOrderId === order.id;
-
-                  return (
-                    <article
-                      key={order.id}
-                      className="rounded-2xl border border-[#F2E2CC] bg-[#FFFBF4] p-4 sm:p-5"
-                    >
-                      {activeOrders.length > 1 && (
-                        <div className="mb-3 flex justify-end">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-extrabold ${badge.badgeClass}`}
-                          >
-                            <span
-                              className={`h-2 w-2 rounded-full ${badge.dotClass}`}
-                            />
-                            {badge.label}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="grid items-center gap-5 lg:grid-cols-[235px_1fr_auto]">
-                        {/* Left: Token + single compact line "Cafe Name • Order Total: ৳XXX" */}
-                        <div className="min-w-0">
-                          <p className="text-[34px] font-black leading-none tracking-tight text-[#3A1F16]">
-                            {displayToken}
-                          </p>
-                          <p className="mt-2 truncate text-xs font-semibold text-[#6B4232]">
-                            {cafe?.name ?? "DIU Cafe"} &bull; Order Total:{" "}
-                            <span className="font-black text-[#3A1F16]">
-                              ৳{totalAmount.toFixed(0)}
-                            </span>
-                          </p>
-                        </div>
-
-                        {/* Center: Horizontal Progress Timeline */}
-                        <div className="min-w-0">
-                          <ReferenceActiveTimeline status={order.status} />
-                        </div>
-
-                        {/* Right: Red Track Order button */}
-                        <div className="flex lg:justify-end">
-                          <Link
-                            href={`/order/${encodeURIComponent(order.id)}`}
-                            className="inline-flex min-h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#C8282B] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#9F1D20] lg:w-auto"
-                          >
-                            <span>Track Order</span>
-                            <span aria-hidden="true">→</span>
-                          </Link>
-                        </div>
-                      </div>
-
-                      {/* Preserved compact 5-minute cancellation action */}
-                      {cancellationAllowed && (
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C8282B]/25 bg-red-50 px-4 py-2.5">
-                          <p className="text-xs font-bold text-[#9F1D20]">
-                            Cancellation window:{" "}
-                            <span className="font-mono font-black">
-                              {formatCountdown(cancelSeconds)}
-                            </span>{" "}
-                            remaining
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => void handleCancelOrder(order)}
-                            disabled={cancellingOrderId !== null}
-                            className="inline-flex min-h-8 items-center rounded-lg bg-[#C8282B] px-3 py-1 text-xs font-extrabold text-white transition hover:bg-[#9F1D20] disabled:opacity-60"
-                          >
-                            {isCancellingThis
-                              ? "Cancelling..."
-                              : "Cancel Order"}
-                          </button>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* 3. Quick Actions — Exactly 4 Equal Horizontal Cream/Yellow Cards */}
+          {/* 2. Quick Actions — Directly beneath Hero (Exactly 4 Equal Horizontal Cream/Yellow Cards) */}
           <section>
             <h2 className="mb-3.5 flex items-center gap-2 text-lg font-black tracking-tight text-[#3A1F16] sm:text-xl">
               <span aria-hidden="true">⚡</span>
@@ -821,6 +670,209 @@ export default function StudentPage() {
                 </Link>
               ))}
             </div>
+          </section>
+
+          {/* 3. Current Active Orders Preview (Max 2 latest active orders) */}
+          <section className="rounded-3xl border border-[#F0DEC5] bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FDEDD3] text-[#C8282B]"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M6 7h12l1 13H5L6 7Z" />
+                    <path d="M9 7a3 3 0 0 1 6 0" />
+                  </svg>
+                </span>
+                <h2 className="text-lg font-black tracking-tight text-[#3A1F16] sm:text-xl">
+                  Current Active Orders
+                  {totalActiveCount > 0 && (
+                    <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#C8282B] px-1.5 align-middle text-[11px] font-black text-white">
+                      {totalActiveCount}
+                    </span>
+                  )}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {totalActiveCount === 1 && activeOrders.length === 1 && (() => {
+                  const badge = getActiveStatusBadge(activeOrders[0].status);
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-extrabold ${badge.badgeClass}`}
+                    >
+                      <span className={`h-2 w-2 rounded-full ${badge.dotClass}`} />
+                      {badge.label}
+                    </span>
+                  );
+                })()}
+
+                <Link
+                  href="/student/active-orders"
+                  className={`inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-1.5 text-xs font-extrabold transition ${
+                    totalActiveCount > 2
+                      ? "bg-[#C8282B] text-white hover:bg-[#9F1D20]"
+                      : "border border-[#E7D4BA] bg-[#FFF8ED] text-[#3A1F16] hover:border-[#C8282B] hover:bg-[#FDEDD3] hover:text-[#9F1D20]"
+                  }`}
+                >
+                  <span>
+                    {totalActiveCount > 2
+                      ? `View All Active Orders (${totalActiveCount})`
+                      : "View All Active Orders"}
+                  </span>
+                  <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </div>
+
+            {activeOrders.length === 0 ? (
+              <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#F2E2CC] bg-[#FFF8ED] p-5 sm:flex-row sm:items-center">
+                <div>
+                  <p className="font-black text-[#3A1F16]">
+                    No active orders right now
+                  </p>
+                  <p className="mt-1 text-xs text-[#6B4232]">
+                    Place an order and track its live preparation right here.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <Link
+                    href="/menu"
+                    className="inline-flex min-h-10 items-center rounded-xl bg-[#C8282B] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#9F1D20]"
+                  >
+                    Browse Menu
+                  </Link>
+                  <Link
+                    href="/cafes"
+                    className="inline-flex min-h-10 items-center rounded-xl border border-[#E7D4BA] bg-white px-4 py-2 text-xs font-bold text-[#3A1F16] hover:bg-[#FDEDD3]"
+                  >
+                    Explore Cafes
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-5 space-y-4">
+                {totalActiveCount > 2 && (
+                  <p className="text-xs font-semibold text-[#6B4232]">
+                    Showing your latest 2 of {totalActiveCount} active orders.{" "}
+                    <Link
+                      href="/student/active-orders"
+                      className="font-extrabold text-[#C8282B] underline underline-offset-2 hover:text-[#9F1D20]"
+                    >
+                      View all active orders →
+                    </Link>
+                  </p>
+                )}
+
+                {activeOrders.slice(0, 2).map((order) => {
+                  const cafe = cafesById[order.cafe_id];
+                  const payments = paymentsByOrderId[order.id] ?? [];
+                  const totalAmount = Number(order.total_amount || 0);
+                  const { advancePaid } = getPaymentSummary(
+                    totalAmount,
+                    payments
+                  );
+                  const displayToken = getStudentDisplayToken(order);
+                  const badge = getActiveStatusBadge(order.status);
+                  const cancelSeconds = getCancelSeconds(order);
+
+                  const isInstantOrder =
+                    order.order_type === "instant" ||
+                    (totalAmount > 0 && advancePaid >= totalAmount - 0.01);
+
+                  const cancellationAllowed =
+                    !isInstantOrder &&
+                    order.status !== "cancelled" &&
+                    order.status !== "collected" &&
+                    cancelSeconds > 0;
+
+                  const isCancellingThis = cancellingOrderId === order.id;
+
+                  return (
+                    <article
+                      key={order.id}
+                      className="rounded-2xl border border-[#F2E2CC] bg-[#FFFBF4] p-4 sm:p-5"
+                    >
+                      {totalActiveCount > 1 && (
+                        <div className="mb-3 flex justify-end">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-extrabold ${badge.badgeClass}`}
+                          >
+                            <span
+                              className={`h-2 w-2 rounded-full ${badge.dotClass}`}
+                            />
+                            {badge.label}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="grid items-center gap-5 lg:grid-cols-[235px_1fr_auto]">
+                        {/* Left: Token + single compact line "Cafe Name • Order Total: ৳XXX" */}
+                        <div className="min-w-0">
+                          <p className="text-[34px] font-black leading-none tracking-tight text-[#3A1F16]">
+                            {displayToken}
+                          </p>
+                          <p className="mt-2 truncate text-xs font-semibold text-[#6B4232]">
+                            {cafe?.name ?? "DIU Cafe"} &bull; Order Total:{" "}
+                            <span className="font-black text-[#3A1F16]">
+                              ৳{totalAmount.toFixed(0)}
+                            </span>
+                          </p>
+                        </div>
+
+                        {/* Center: Horizontal Progress Timeline */}
+                        <div className="min-w-0">
+                          <ReferenceActiveTimeline status={order.status} />
+                        </div>
+
+                        {/* Right: Red Track Order button */}
+                        <div className="flex lg:justify-end">
+                          <Link
+                            href={`/order/${encodeURIComponent(order.id)}`}
+                            className="inline-flex min-h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#C8282B] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#9F1D20] lg:w-auto"
+                          >
+                            <span>Track Order</span>
+                            <span aria-hidden="true">→</span>
+                          </Link>
+                        </div>
+                      </div>
+
+                      {/* Preserved compact 5-minute cancellation action */}
+                      {cancellationAllowed && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C8282B]/25 bg-red-50 px-4 py-2.5">
+                          <p className="text-xs font-bold text-[#9F1D20]">
+                            Cancellation window:{" "}
+                            <span className="font-mono font-black">
+                              {formatCountdown(cancelSeconds)}
+                            </span>{" "}
+                            remaining
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => void handleCancelOrder(order)}
+                            disabled={cancellingOrderId !== null}
+                            className="inline-flex min-h-8 items-center rounded-lg bg-[#C8282B] px-3 py-1 text-xs font-extrabold text-white transition hover:bg-[#9F1D20] disabled:opacity-60"
+                          >
+                            {isCancellingThis
+                              ? "Cancelling..."
+                              : "Cancel Order"}
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* 4. My Orders / History Preview (Strictly 2 most recent non-active orders) */}
