@@ -27,8 +27,6 @@ type RecommendationRow = {
 type HeroProps = {
   recommendation?: Recommendation | null;
   recommendationEnabled?: boolean;
-  activeCafeCount?: number;
-  activeFoodCount?: number;
 };
 
 const supabase = createClient();
@@ -76,8 +74,6 @@ function getRecommendationRow(data: unknown) {
 export default function Hero({
   recommendation = null,
   recommendationEnabled = true,
-  activeCafeCount = 0,
-  activeFoodCount = 0,
 }: HeroProps) {
   const [showRecommendation, setShowRecommendation] = useState(
     recommendationEnabled && isRecommendationWindowOpen()
@@ -142,30 +138,38 @@ export default function Hero({
     : "/menu";
 
   return (
-    <section className="relative overflow-hidden bg-gradient-to-br from-brand-cream via-[#fff3df] to-brand-cream-deep">
+    <section className="relative overflow-hidden bg-[#B93622] text-[#FFF8ED]">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand-yellow/25 blur-3xl"
+        className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#FFD34D]/15 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 -left-20 h-72 w-72 rounded-full bg-brand-red/10 blur-3xl"
+        className="pointer-events-none absolute -bottom-24 -left-20 h-72 w-72 rounded-full bg-black/15 blur-3xl"
       />
 
-      <div className="relative mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:py-20 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:gap-14 lg:px-8 lg:py-24">
+      <div className="relative mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:py-16 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:gap-14 lg:px-8 lg:py-20">
         {/* Left Content */}
         <div className="flex flex-col justify-center">
-          <span className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-brand-yellow/60 bg-white/80 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-chocolate shadow-sm sm:text-xs">
-            <span className="h-2 w-2 rounded-full bg-brand-red" />
-            Campus food pre-order
+          <span className="mb-5 inline-flex w-fit items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFF8ED] shadow-sm">
+            <span className="h-2 w-2 rounded-full bg-[#FFD34D]" />
+            Smarter food ordering at DIU
           </span>
 
-          <h1 className="max-w-2xl text-5xl font-black leading-[1.03] tracking-tight text-brand-chocolate sm:text-6xl lg:text-7xl">
+          <h1 className="max-w-2xl text-5xl font-black leading-[1.03] tracking-tight text-[#FFF8ED] sm:text-6xl lg:text-7xl">
             Hot food.
-            <span className="mt-1 block text-brand-red">Zero queue.</span>
+            <span className="mt-1 block text-[#FFD34D]">Zero queue.</span>
           </h1>
 
-          <p className="mt-6 max-w-xl text-base leading-7 text-brand-chocolate-soft sm:text-lg">
+          <Link
+            href="/menu"
+            className="hero-preorder-blink mt-4 inline-flex w-fit items-center gap-1.5 text-base font-extrabold tracking-wide text-[#FFD34D] underline decoration-[#FFD34D]/60 underline-offset-4 transition hover:text-white hover:decoration-white sm:text-lg"
+          >
+            <span>You can even pre-order now!</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+
+          <p className="mt-5 max-w-xl text-base leading-7 text-[#FFF8ED]/90 sm:text-lg">
             Browse real menus from DIU cafes, add meals to your cart without
             even signing in, and pre-order before your break so food is ready
             when you arrive.
@@ -175,7 +179,7 @@ export default function Hero({
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/menu"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-red px-7 py-4 text-sm font-extrabold text-white shadow-lg shadow-brand-red/25 transition hover:bg-brand-red-dark"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#FFD34D] px-7 py-4 text-sm font-extrabold text-brand-chocolate shadow-lg shadow-black/15 transition hover:bg-[#ffe07a]"
             >
               Browse Menu
               <span aria-hidden="true">→</span>
@@ -183,41 +187,11 @@ export default function Hero({
 
             <Link
               href="/cafes"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-brand-chocolate/20 bg-white px-7 py-4 text-sm font-extrabold text-brand-chocolate transition hover:border-brand-chocolate hover:bg-brand-cream"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-white/35 bg-white/10 px-7 py-4 text-sm font-extrabold text-[#FFF8ED] transition hover:border-[#FFD34D] hover:bg-white/20"
             >
               Explore Cafes
               <span aria-hidden="true">→</span>
             </Link>
-          </div>
-
-          {/* Live Platform Counts (real DB counts only) */}
-          <div className="mt-10 grid max-w-lg grid-cols-3 gap-4 border-t border-brand-chocolate/10 pt-6 sm:gap-6">
-            <div>
-              <p className="text-2xl font-black text-brand-chocolate sm:text-3xl">
-                {activeCafeCount}
-              </p>
-              <p className="mt-1 text-xs font-semibold text-brand-chocolate-soft">
-                Active {activeCafeCount === 1 ? "cafe" : "cafes"}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-2xl font-black text-brand-chocolate sm:text-3xl">
-                {activeFoodCount}
-              </p>
-              <p className="mt-1 text-xs font-semibold text-brand-chocolate-soft">
-                Live menu {activeFoodCount === 1 ? "item" : "items"}
-              </p>
-            </div>
-
-            <div>
-              <p className="text-2xl font-black text-brand-red sm:text-3xl">
-                5
-              </p>
-              <p className="mt-1 text-xs font-semibold text-brand-chocolate-soft">
-                Food categories
-              </p>
-            </div>
           </div>
         </div>
 

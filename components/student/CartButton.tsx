@@ -67,7 +67,7 @@ export default function CartButton() {
   return (
     <Link
       href="/cart"
-      className="relative inline-flex items-center rounded-xl bg-brand-chocolate px-3 py-2 text-xs font-bold text-brand-cream transition hover:bg-brand-chocolate-soft sm:px-4 sm:text-sm"
+      className="relative inline-flex shrink-0 items-center whitespace-nowrap rounded-lg bg-brand-chocolate px-2 py-1.5 text-[11px] font-bold text-brand-cream transition hover:bg-brand-chocolate-soft sm:rounded-xl sm:px-4 sm:py-2 sm:text-sm"
     >
       Cart
 

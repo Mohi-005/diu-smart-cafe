@@ -59,6 +59,14 @@ type Recommendation = {
   total_sold: number;
 };
 
+const V2_CATEGORY_IMAGE_BY_SLUG: Record<string, string> = {
+  "bangla-food": "/images/v2-categories/bangla-food.webp",
+  "fast-food": "/images/v2-categories/fast-food.webp",
+  drinks: "/images/v2-categories/drinks.webp",
+  dessert: "/images/v2-categories/dessert.webp",
+  snacks: "/images/v2-categories/snacks.webp",
+};
+
 function isRecommendationWindowOpen() {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Dhaka",
@@ -81,7 +89,7 @@ export default async function Home() {
     await loadGlobalFoodCategories(supabase);
 
   // Load active cafes
-  const { data: cafeData, error: cafesError } = await supabase
+  const { data: cafeData } = await supabase
     .from("cafes")
     .select("id, name, description, location, logo_url, status, is_active")
     .eq("status", "active")
@@ -221,86 +229,16 @@ export default async function Home() {
 
   return (
     <main className="min-h-screen bg-brand-cream text-brand-chocolate">
-      <Navbar />
+      <Navbar variant="hero" />
 
       {/* 1. Hero — "Hot food. Zero queue." */}
       <Hero
         recommendation={heroRecommendation}
         recommendationEnabled={recommendationWindowOpen}
-        activeCafeCount={cafes.length}
-        activeFoodCount={allFoods.length}
       />
 
-      {/* 2. DIU Cafes */}
-      <section
-        id="cafes"
-        className="scroll-mt-20 border-t border-brand-cream-deep bg-white"
-      >
-        <div className="mx-auto max-w-7xl px-5 py-16 sm:py-20 lg:px-8">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="max-w-2xl">
-              <span className="inline-flex rounded-full bg-brand-yellow/25 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-brand-chocolate">
-                DIU Cafes
-              </span>
-
-              <h2 className="mt-3 text-3xl font-black tracking-tight text-brand-chocolate sm:text-4xl">
-                Choose your campus cafe
-              </h2>
-
-              <p className="mt-3 text-base leading-7 text-brand-chocolate-soft">
-                Open a cafe to inspect its address, contact info, real ratings,
-                and shop-specific menu.
-              </p>
-            </div>
-
-            <Link
-              href="/cafes"
-              className="inline-flex w-fit items-center justify-center rounded-xl border border-brand-chocolate/20 bg-brand-cream px-5 py-3 text-sm font-bold text-brand-chocolate transition hover:border-brand-red hover:bg-brand-red hover:text-white"
-            >
-              View all cafes
-              <span aria-hidden="true" className="ml-2">
-                →
-              </span>
-            </Link>
-          </div>
-
-          {cafesError ? (
-            <div className="mt-8 rounded-2xl border border-brand-red/30 bg-red-50 p-6 text-brand-red">
-              <p className="font-bold">Unable to load cafes.</p>
-              <p className="mt-1 text-sm">{cafesError.message}</p>
-            </div>
-          ) : cafes.length === 0 ? (
-            <div className="mt-8 rounded-3xl border border-brand-chocolate/10 bg-brand-cream p-10 text-center">
-              <p className="text-lg font-black text-brand-chocolate">
-                No Active Cafe Available
-              </p>
-              <p className="mt-2 text-sm text-brand-chocolate-soft">
-                Please check again later.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {cafes.slice(0, 6).map((cafe) => {
-                const rating = cafeRatingMap.get(cafe.id);
-                return (
-                  <CafeCard
-                    key={cafe.id}
-                    id={cafe.id}
-                    name={cafe.name}
-                    description={cafe.description}
-                    location={cafe.location}
-                    logoUrl={cafe.logo_url}
-                    status={cafe.status}
-                    isActive={cafe.is_active}
-                    averageRating={rating?.average_rating ?? null}
-                    ratingCount={rating?.rating_count ?? 0}
-                  />
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </section>
+      {/* 2. On The Menu Ticker (immediately below Hero) */}
+      <FoodMarquee items={marqueeItems} />
 
       {/* 3. Pre-order Message */}
       <section className="bg-brand-red px-5 py-10 text-white lg:px-8">
@@ -328,10 +266,7 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* 4. Real Food-Name Marquee */}
-      <FoodMarquee items={marqueeItems} />
-
-      {/* 5. Real Popular Food Items */}
+      {/* 4. Real Popular Food Items */}
       <section id="menu" className="scroll-mt-20 bg-brand-cream">
         <div className="mx-auto max-w-7xl px-5 py-16 sm:py-20 lg:px-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
@@ -397,10 +332,10 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* 6. Five Global Food Categories */}
+      {/* 5. Five Global Food Categories */}
       <section
         id="categories"
-        className="scroll-mt-20 border-t border-brand-cream-deep bg-white"
+        className="scroll-mt-20 border-t border-brand-cream-deep bg-[#FFF8ED]"
       >
         <div className="mx-auto max-w-7xl px-5 py-16 sm:py-20 lg:px-8">
           <div className="max-w-2xl">
@@ -419,36 +354,42 @@ export default async function Home() {
             </p>
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {globalCategories.map((category) => (
-              <Link
-                key={category.slug}
-                href={`/menu?category=${encodeURIComponent(category.slug)}`}
-                className="group flex flex-col overflow-hidden rounded-3xl border border-brand-chocolate/10 bg-brand-cream shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand-red hover:shadow-xl hover:shadow-brand-chocolate/10"
-              >
-                <div className="aspect-[3/2] overflow-hidden bg-brand-cream-deep">
-                  <img
-                    src={category.default_image_path}
-                    alt={`${category.name} collage`}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                </div>
+          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {globalCategories.map((category) => {
+              const categoryImage =
+                V2_CATEGORY_IMAGE_BY_SLUG[category.slug] ??
+                category.default_image_path;
 
-                <div className="flex flex-1 flex-col p-4">
-                  <h3 className="text-lg font-black text-brand-chocolate transition group-hover:text-brand-red">
-                    {category.name}
-                  </h3>
-                  <p className="mt-1 flex-1 text-xs leading-5 text-brand-chocolate-soft">
-                    {category.description}
-                  </p>
-                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-brand-red">
-                    Explore
-                    <span aria-hidden="true">→</span>
-                  </span>
-                </div>
-              </Link>
-            ))}
+              return (
+                <Link
+                  key={category.slug}
+                  href={`/menu?category=${encodeURIComponent(category.slug)}`}
+                  className="group flex flex-col overflow-hidden rounded-3xl border border-brand-chocolate/10 bg-white shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand-red hover:shadow-xl hover:shadow-brand-chocolate/10"
+                >
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-brand-cream-deep">
+                    <img
+                      src={categoryImage}
+                      alt={`${category.name} collage`}
+                      loading="lazy"
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                  </div>
+
+                  <div className="flex flex-1 flex-col p-5">
+                    <h3 className="text-lg font-black text-brand-chocolate transition group-hover:text-brand-red">
+                      {category.name}
+                    </h3>
+                    <p className="mt-1 flex-1 text-xs leading-5 text-brand-chocolate-soft">
+                      {category.description}
+                    </p>
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-brand-red">
+                      Explore
+                      <span aria-hidden="true">→</span>
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>

@@ -55,6 +55,16 @@ body {
   }
 }
 
+@keyframes hero-preorder-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.58;
+  }
+}
+
 .food-marquee-track {
   display: flex;
   width: max-content;
@@ -66,6 +76,12 @@ body {
 .food-blink-subtle {
   @media (prefers-reduced-motion: no-preference) {
     animation: food-blink-subtle 3.2s ease-in-out infinite;
+  }
+}
+
+.hero-preorder-blink {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hero-preorder-blink 2.8s ease-in-out infinite;
   }
 }
 
