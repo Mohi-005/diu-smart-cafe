@@ -76,7 +76,7 @@ const CHIME_TOTAL_MS = Math.round(
 export const PAUSE_TIMINGS_MS = {
   afterChime: 220,
   afterIntro: 180,
-  afterLetter: 260,
+  afterLetter: 180,
   afterDigit: 140,
   beforeFinal: 180,
   betweenOrders: 350,
