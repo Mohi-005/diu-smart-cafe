@@ -10,6 +10,10 @@ import {
   getDisplayToken,
   isNextDayOrFuturePickup,
 } from "@/lib/shopkeeper-types";
+import {
+  getOrderReceiptPaymentState,
+  getSinglePaymentStatus,
+} from "@/lib/payment-status";
 
 export type PrintMode = "token" | "receipt";
 
@@ -98,13 +102,26 @@ export default function PrintOrderModal({
 
   const totalAmount = Number(order.total_amount ?? 0);
   const advancePaid = Number(order.advance_paid ?? 0);
-  const totalPaid =
+  const totalPaidInput =
     order.total_paid !== undefined
       ? Number(order.total_paid)
       : Math.max(totalAmount - Number(order.remaining_due ?? 0), 0);
-  const remainingPaid = Math.max(totalPaid - advancePaid, 0);
-  const remainingDue = Math.max(totalAmount - totalPaid, 0);
-  const isFullyPaid = totalAmount > 0 && remainingDue <= 0.01;
+  const receiptState = getOrderReceiptPaymentState({
+    orderStatus: order.status,
+    totalAmount,
+    advancePaid,
+    totalPaid: totalPaidInput,
+    advancePaymentStatus: order.advance_payment_status ?? null,
+    remainingPaymentStatus: order.remaining_payment_status ?? null,
+    remainingPaymentMethod: order.remaining_payment_method ?? null,
+    refundStatus: order.refund_status ?? null,
+  });
+  const totalPaid = receiptState.totalPaid;
+  const remainingPaid = receiptState.remainingPaid;
+  const remainingDue = receiptState.remainingDue;
+  const remainingRowStatus = order.remaining_payment_status
+    ? getSinglePaymentStatus(order.remaining_payment_status)
+    : null;
 
   const paymentMethodsUsed = Array.from(
     new Set(
@@ -189,10 +206,22 @@ export default function PrintOrderModal({
       <div className="max-h-[65vh] overflow-y-auto p-5">
         <div
           id="thermal-print-area"
-          className="mx-auto w-full max-w-[300px] rounded-xl border border-dashed border-[#6B4232]/40 bg-white p-4 font-mono text-xs text-black"
+          className="relative mx-auto w-full max-w-[300px] overflow-hidden rounded-xl border border-dashed border-[#6B4232]/40 bg-white p-4 font-mono text-xs text-black"
         >
+          {/* Large diagonal translucent PAID watermark (strictly PAID receipts only) */}
+          {effectiveMode === "receipt" && receiptState.showPaidWatermark && (
+            <div
+              aria-hidden="true"
+              className="paid-receipt-watermark pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden select-none"
+            >
+              <span className="-rotate-24 whitespace-nowrap text-[68px] font-black uppercase leading-none tracking-[0.18em] text-[#C8282B]/[0.16]">
+                PAID
+              </span>
+            </div>
+          )}
+
           {/* Cafe header */}
-          <div className="border-b border-dashed border-black pb-3 text-center">
+          <div className="relative z-20 border-b border-dashed border-black pb-3 text-center">
             {cafe.logo_url && (
               <img
                 src={cafe.logo_url}
@@ -212,7 +241,7 @@ export default function PrintOrderModal({
           </div>
 
           {/* Token & metadata */}
-          <div className="border-b border-dashed border-black py-3 text-center">
+          <div className="relative z-20 border-b border-dashed border-black py-3 text-center">
             <p className="text-[10px] uppercase">Display Token</p>
             <p className="mt-1 text-2xl font-black tracking-wider">{token}</p>
             <p className="mt-1 text-[10px]">
@@ -232,7 +261,7 @@ export default function PrintOrderModal({
           </div>
 
           {/* Items */}
-          <div className="border-b border-dashed border-black py-3">
+          <div className="relative z-20 border-b border-dashed border-black py-3">
             {order.items.length === 0 ? (
               <p className="text-[10px]">Item details unavailable</p>
             ) : effectiveMode === "token" ? (
@@ -278,7 +307,7 @@ export default function PrintOrderModal({
 
           {/* Payment slip breakdown */}
           {effectiveMode === "receipt" && (
-            <div className="space-y-1 pt-3 text-[11px]">
+            <div className="relative z-20 space-y-1 pt-3 text-[11px]">
               {order.items.length > 0 && (
                 <>
                   <div className="flex justify-between">
@@ -315,6 +344,16 @@ export default function PrintOrderModal({
                 <span>Remaining Due</span>
                 <span>৳{remainingDue.toFixed(2)}</span>
               </div>
+              {remainingRowStatus === "UNPAID" &&
+                order.remaining_payment_status === "submitted" && (
+                  <div className="flex justify-between text-[10px] font-bold">
+                    <span>
+                      Remaining (
+                      {formatPaymentMethodLabel(order.remaining_payment_method)})
+                    </span>
+                    <span className="uppercase text-[#9F1D20]">UNPAID</span>
+                  </div>
+                )}
               <div className="flex justify-between pt-1 text-[10px]">
                 <span>Payment Method</span>
                 <span>{paymentMethodsUsed || "N/A"}</span>
@@ -328,23 +367,35 @@ export default function PrintOrderModal({
                   <span className="break-all text-right font-bold">{tx.value}</span>
                 </div>
               ))}
-              <div className="pt-2 text-center">
-                <span className="inline-block border border-black px-2 py-0.5 text-[10px] font-black uppercase">
-                  {isFullyPaid
-                    ? "FULLY PAID"
-                    : order.status === "cancelled"
-                      ? order.refund_status === "refunded"
-                        ? "REFUNDED"
-                        : "CANCELLED"
-                      : totalPaid > 0
-                        ? "PARTIALLY PAID"
-                        : "UNPAID"}
+              <div className="space-y-1 pt-2 text-center">
+                <span
+                  className={`inline-block border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                    receiptState.status === "PAID"
+                      ? "border-[#9F1D20] text-[#9F1D20]"
+                      : receiptState.status === "PARTIALLY PAID"
+                        ? "border-[#B45309] text-[#92400E]"
+                        : "border-black text-black"
+                  }`}
+                >
+                  {receiptState.label}
                 </span>
+                {receiptState.status === "PARTIALLY PAID" &&
+                  receiptState.remainingDue > 0.01 && (
+                    <p className="text-[10px] font-bold text-[#9F1D20]">
+                      BALANCE DUE: ৳{receiptState.remainingDue.toFixed(2)}
+                    </p>
+                  )}
+                {receiptState.note &&
+                  receiptState.status !== "PAID" && (
+                    <p className="text-[9px] font-semibold leading-snug text-[#3A1F16]">
+                      {receiptState.note}
+                    </p>
+                  )}
               </div>
             </div>
           )}
 
-          <p className="mt-3 text-center text-[9px]">
+          <p className="relative z-20 mt-3 text-center text-[9px]">
             Thank you · DIU Smart Cafe
           </p>
         </div>

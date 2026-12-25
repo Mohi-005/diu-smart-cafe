@@ -503,7 +503,15 @@ export default function ShopkeeperOrdersPage() {
 
   async function handleCollectOrder(order: ShopkeeperQueueOrder) {
     const token = getDisplayToken(order);
-    if (!window.confirm(`Mark Token ${token} as COLLECTED?`)) return;
+    const pendingCash =
+      order.status === "ready" &&
+      order.remaining_payment_status === "submitted" &&
+      order.remaining_payment_method === "cash" &&
+      Number(order.remaining_due ?? 0) > 0.01;
+    const confirmMsg = pendingCash
+      ? `Confirm that you have received the remaining cash (৳${Number(order.remaining_due).toFixed(2)}) and handed over Token ${token}.`
+      : `Mark Token ${token} as COLLECTED?`;
+    if (!window.confirm(confirmMsg)) return;
 
     setWorkingId(order.order_id);
     setError("");
@@ -511,10 +519,15 @@ export default function ShopkeeperOrdersPage() {
 
     try {
       await postOrderAction({ action: "collect", orderId: order.order_id });
-      setMessage(`Token ${token} marked as COLLECTED.`);
+      setMessage(
+        pendingCash
+          ? `Token ${token} remaining cash confirmed PAID and order marked COLLECTED.`
+          : `Token ${token} marked as COLLECTED.`
+      );
       await loadOrders(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to collect order.");
+      await loadOrders(false);
     } finally {
       setWorkingId(null);
     }
@@ -720,9 +733,14 @@ export default function ShopkeeperOrdersPage() {
               const token = getDisplayToken(order);
               const channelInfo = getOrderChannelInfo(order);
               const isPendingAdvance = order.status === "payment_pending";
+              const isRemainingCashPending =
+                order.status === "ready" &&
+                order.remaining_payment_status === "submitted" &&
+                order.remaining_payment_method === "cash";
               const isRemainingSubmitted =
                 order.status === "ready" &&
-                order.remaining_payment_status === "submitted";
+                order.remaining_payment_status === "submitted" &&
+                order.remaining_payment_method !== "cash";
               const isFixed =
                 order.pickup_mode === "fixed" && Boolean(order.pickup_at);
               const nextDayPreorder = isNextDayOrFuturePickup(
@@ -774,6 +792,12 @@ export default function ShopkeeperOrdersPage() {
                       {isPendingAdvance && (
                         <span className="rounded-full border border-[#F4B41A] bg-[#FFF3DC] px-3 py-1 text-xs font-black uppercase text-[#9F1D20]">
                           Advance Submitted · Check Phone
+                        </span>
+                      )}
+
+                      {isRemainingCashPending && (
+                        <span className="rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-black uppercase text-amber-900">
+                          Remaining Cash · Collect at Counter (UNPAID)
                         </span>
                       )}
 
@@ -994,6 +1018,30 @@ export default function ShopkeeperOrdersPage() {
                     </div>
                   )}
 
+                  {/* 5B. Ready Order with Remaining CASH Pending Collection */}
+                  {isRemainingCashPending && (
+                    <div className="mt-4 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-black uppercase tracking-wider text-amber-900">
+                          Remaining Cash Awaiting Collection
+                        </p>
+                        <span className="rounded-full border border-[#9F1D20]/30 bg-red-50 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#9F1D20]">
+                          UNPAID
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm font-bold text-[#3A1F16]">
+                        Student: {customerDisplay} &middot; Token:{" "}
+                        <strong>{token}</strong> &middot; Cash Due: ৳
+                        {remainingDue.toFixed(2)}
+                      </p>
+                      <p className="mt-1 text-xs text-amber-900">
+                        Collect ৳{remainingDue.toFixed(2)} in cash first, then
+                        click MARK COLLECTED to settle the payment and hand over
+                        this order.
+                      </p>
+                    </div>
+                  )}
+
                   {/* 5C. Ready Order with Remaining bKash Payment Submitted */}
                   {isRemainingSubmitted && (
                     <div className="mt-4 rounded-2xl border-2 border-[#B93622] bg-red-50 p-4">
@@ -1083,6 +1131,7 @@ export default function ShopkeeperOrdersPage() {
 
                       {order.status === "ready" &&
                         !isRemainingSubmitted &&
+                        !isRemainingCashPending &&
                         remainingDue > 0.01 && (
                           <p className="rounded-xl border border-[#F4B41A] bg-[#FFF3DC] px-4 py-2.5 text-xs font-extrabold text-[#3A1F16]">
                             Waiting for student remaining payment of ৳
@@ -1090,16 +1139,17 @@ export default function ShopkeeperOrdersPage() {
                           </p>
                         )}
 
-                      {order.status === "ready" && isFullyPaid && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleCollectOrder(order)}
-                          className="min-h-11 rounded-xl bg-[#B93622] px-6 py-2.5 text-sm font-black text-white transition hover:bg-[#9F1D20] disabled:opacity-50"
-                        >
-                          {busy ? "Collecting..." : "MARK COLLECTED"}
-                        </button>
-                      )}
+                      {order.status === "ready" &&
+                        (isFullyPaid || isRemainingCashPending) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleCollectOrder(order)}
+                            className="min-h-11 rounded-xl bg-[#B93622] px-6 py-2.5 text-sm font-black text-white transition hover:bg-[#9F1D20] disabled:opacity-50"
+                          >
+                            {busy ? "Collecting..." : "MARK COLLECTED"}
+                          </button>
+                        )}
                     </div>
                   )}
                 </article>

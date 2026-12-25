@@ -45,8 +45,8 @@ function calcTotal(amount: number): number {
  * Rules:
  * - Supports multiple simultaneously Ready orders via selector tabs (no overwriting).
  * - Uses public Display Token exclusively via formatPublicDisplayToken.
- * - CASH: calls submit_student_remaining_payment(orderId, 'cash', null) → immediate paid state
- *   after student confirms physical handoff. Never collects the order.
+ * - CASH: calls submit_student_remaining_payment(orderId, 'cash', null) → submitted (UNPAID)
+ *   state awaiting physical handover and Shopkeeper MARK COLLECTED confirmation.
  * - bKash: displays cafe bKash number + 1.85% fee summary + TrxID input → submitted state
  *   awaiting shopkeeper confirmation. Never marks submitted TrxID as paid.
  */
@@ -89,8 +89,9 @@ export default function RemainingPaymentModal({
   const isSubmitted = effectiveStatus === "submitted";
   const isPaid = effectiveStatus === "paid";
   const isRejected = effectiveStatus === "failed";
-  const displayTrxId =
-    localState?.trxId ?? activeOrder.remaining_transaction_id ?? null;
+  const effectiveMethod =
+    localState?.method ?? activeOrder.remaining_payment_method ?? "cash";
+  const isCashSubmitted = isSubmitted && effectiveMethod === "cash";
 
   async function handleSubmit() {
     if (!activeOrder || submitting) return;
@@ -132,7 +133,7 @@ export default function RemainingPaymentModal({
         ...prev,
         [activeOrder.id]: {
           method,
-          status: method === "cash" ? "paid" : "submitted",
+          status: "submitted",
           trxId: method === "bkash" ? cleanTxId : undefined,
           amount: safeRemainingDue,
         },
@@ -256,22 +257,34 @@ export default function RemainingPaymentModal({
             </div>
           ) : isSubmitted ? (
             <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-              <p className="font-black">
-                Payment submitted. Waiting for shopkeeper confirmation.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-black">
+                  {isCashSubmitted
+                    ? "Cash Selected — Awaiting Confirmation"
+                    : "Payment submitted. Waiting for shopkeeper confirmation."}
+                </p>
+                <span className="rounded-full border border-[#9F1D20]/30 bg-red-50 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#9F1D20]">
+                  UNPAID
+                </span>
+              </div>
               <p className="mt-1 text-xs leading-5 text-amber-800">
                 Amount: <strong>৳{safeRemainingDue.toFixed(2)}</strong>
-                {displayTrxId ? (
+                {isCashSubmitted ? (
+                  <> &middot; Method: <strong>Cash</strong></>
+                ) : (localState?.trxId ?? activeOrder.remaining_transaction_id) ? (
                   <>
                     {" "}
                     &middot; TrxID:{" "}
-                    <span className="font-mono font-bold">{displayTrxId}</span>
+                    <span className="font-mono font-bold">
+                      {localState?.trxId ?? activeOrder.remaining_transaction_id}
+                    </span>
                   </>
                 ) : null}
               </p>
               <p className="mt-2 text-xs text-amber-800">
-                Your order will be handed over once the shopkeeper confirms your
-                payment.
+                {isCashSubmitted
+                  ? "Cash payment is awaiting confirmation at collection. Your receipt will show PAID only after the shopkeeper receives the cash and clicks Mark Collected."
+                  : "Your order will be handed over once the shopkeeper confirms your payment."}
               </p>
             </div>
           ) : (
@@ -326,17 +339,17 @@ export default function RemainingPaymentModal({
               </div>
 
               {method === "cash" ? (
-                <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs leading-5 text-emerald-900">
-                  <p className="text-sm font-black text-emerald-800">
-                    Cash Payment (৳{safeRemainingDue.toFixed(2)})
+                <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs leading-5 text-amber-900">
+                  <p className="text-sm font-black text-amber-900">
+                    Cash Payment (৳{safeRemainingDue.toFixed(2)}) — UNPAID Until Collection
                   </p>
                   <p className="mt-1">
-                    Please hand the remaining cash to the shopkeeper before
-                    confirming.
+                    Hand the remaining cash to the shopkeeper at the counter.
                   </p>
-                  <p className="mt-1.5 text-[11px] text-emerald-800/85">
-                    No bKash cash-out fee applies. Confirming records your
-                    remaining cash payment as paid.
+                  <p className="mt-1.5 text-[11px] text-amber-800">
+                    No bKash cash-out fee applies. Submitting keeps your receipt
+                    UNPAID until the shopkeeper receives the cash and clicks
+                    Mark Collected.
                   </p>
                 </div>
               ) : (
@@ -408,7 +421,7 @@ export default function RemainingPaymentModal({
                 {submitting
                   ? "Submitting..."
                   : method === "cash"
-                    ? `Confirm Cash Paid (৳${safeRemainingDue.toFixed(2)})`
+                    ? `Select Cash — Pay at Collection (৳${safeRemainingDue.toFixed(2)})`
                     : `Submit bKash Payment (৳${bkashTotalPayable.toFixed(2)})`}
               </button>
             </>

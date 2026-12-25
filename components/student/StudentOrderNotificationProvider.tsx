@@ -265,28 +265,19 @@ export default function StudentOrderNotificationProvider() {
 
   const handleReadyPaymentSubmitted = useCallback(
     (orderId: string, method: "cash" | "bkash") => {
-      if (method === "cash") {
-        // Keep visible inside modal until user clicks Done/Close so they see paid state.
-        setReadyPaymentOrders((prev) =>
-          prev.map((o) =>
-            o.id === orderId
-              ? { ...o, remaining_payment_status: "paid", remaining_payment_method: "cash" }
-              : o
-          )
-        );
-      } else {
-        setReadyPaymentOrders((prev) =>
-          prev.map((o) =>
-            o.id === orderId
-              ? {
-                  ...o,
-                  remaining_payment_status: "submitted",
-                  remaining_payment_method: "bkash",
-                }
-              : o
-          )
-        );
-      }
+      // Both CASH and bKash remain `submitted` (UNPAID) until Shopkeeper confirms:
+      // CASH is settled exclusively via Mark Collected; bKash via Confirm Payment Received.
+      setReadyPaymentOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                remaining_payment_status: "submitted",
+                remaining_payment_method: method,
+              }
+            : o
+        )
+      );
     },
     []
   );
